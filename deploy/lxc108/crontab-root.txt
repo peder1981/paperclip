@@ -3,8 +3,7 @@
 3,18,33,48 * * * * /usr/local/bin/paperclip-deliver >/dev/null 2>&1
 */10 * * * * /usr/local/bin/imap-watchdog.sh
 */10 * * * * /usr/local/bin/paperclip-supervisor.sh
-0 */2 * * * python3 /var/lib/paperclip/mail-digest/jmp30_fetch.py >> /var/lib/paperclip/mail-digest/cron.log 2>
 9,24,39,54 * * * * /usr/local/bin/paperclip-routine-dedupe.sh
 4,19,34,49 * * * * /usr/local/bin/paperclip-bridge-guard.sh
-0 */6 * * * systemctl restart protonmail-bridge.service
+30 */6 * * * systemctl restart protonmail-bridge.service
 */15 * * * * /usr/local/bin/guardian-watch >> /var/lib/paperclip/guardian/watch.log 2>&1

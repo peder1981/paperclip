@@ -13,7 +13,7 @@ em ciclo contínuo. A árvore espelha os caminhos absolutos no container
 | `paperclip-supervisor.sh` | supervisão geral, avisos via `paperclip-notify` | `*/10` |
 | `paperclip-routine-dedupe.sh`, `paperclip-bridge-guard.sh`, `guardian-watch`, `imap-watchdog.sh` | deduplicação de rotinas, ponte Telegram, guardião, IMAP | ver `crontab-root.txt` |
 | `paperclip.service.d/10-resilience.conf` | `Restart=always`, sem limite de reinícios, depois do PostgreSQL | systemd |
-| `var/lib/paperclip/mail-digest/jmp30_fetch.py` | resumo dos e-mails da caixa de projetos para o CTO | `0 */2` |
+| `var/lib/paperclip/mail-digest/jmp30_fetch.py` | resumo dos e-mails da caixa de projetos para o CTO | rodado só pela rotina do Paperclip (`0 */2`), não pelo cron |
 
 ## Envio de entregas (uma única vez por issue)
 
@@ -40,6 +40,16 @@ em ciclo contínuo. A árvore espelha os caminhos absolutos no container
   `done` após envio autorizado é seguro; envio manual leva `[JMP-NNN]` no assunto; `in_review` só
   com caminho de revisão real (interação, approval, usuário do board, participante ou monitor),
   senão `done` ou `blocked` com `unblockDescriptor`.
+
+## E-mails da caixa de projetos
+
+- Só a rotina "Resumo a cada 2h" roda `jmp30_fetch.py`. Um cron no mesmo minuto consumia os
+  e-mails antes da rotina, que via lista vazia: e-mail novo sumia sem virar issue.
+- O script trava (`flock`) contra execuções paralelas e deduplica por Message-ID, além do UID:
+  quando o bridge ressincroniza, o UIDVALIDITY muda e a caixa inteira voltava como "nova".
+- O restart periódico do Proton Bridge roda no minuto 30, longe do fetch do minuto 0.
+- Com e-mail novo, a Secretina atribui a issue de execução ao CTO em vez de fechá-la: menção em
+  issue fechada no mesmo run é cancelada e o CTO não acorda.
 
 ## Segredos
 

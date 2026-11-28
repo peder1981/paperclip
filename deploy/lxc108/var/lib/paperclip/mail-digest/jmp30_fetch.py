@@ -221,8 +221,13 @@ def _main_impl():
         print("BLOCKED: no IMAP password (env PAPERCLIP_MAIL_PASSWORD or /etc/paperclip-mail.env)")
         return 2
     imap = IMAP(USER, password)
+    # ponytail: trava global; cron, rotina e execucoes manuais nao podem consumir o mesmo lote em paralelo
+    import fcntl
+    _lk = open(os.path.join(DIGEST_DIR, ".fetch.lock"), "w"); fcntl.flock(_lk, fcntl.LOCK_EX)
     processed = load_processed()
     seen = set(processed["uids"])
+    # UIDVALIDITY muda quando o bridge ressincroniza; Message-ID evita reapresentar a caixa inteira
+    mids = set(processed.setdefault("mids", []))
     try:
         folder = find_folder(imap)
         unseens = []
@@ -269,6 +274,12 @@ def _main_impl():
                          or TARGET in (msg.get("Envelope-To") or "").lower())
             subject = decode_subject(msg.get("Subject"))
             body = parse_body(msg)
+            mid = (msg.get("Message-ID") or "").strip()
+            if mid and mid in mids:
+                processed["uids"].append(f"{mailbox_key}uid:{uid}")
+                continue
+            if mid:
+                mids.add(mid); processed["mids"].append(mid)
             if is_target:
                 new.append({
                     "uid": uid,
