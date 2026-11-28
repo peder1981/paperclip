@@ -89,13 +89,13 @@ json.dump(s,open('$STATE','w'))" 2>/dev/null
 done
 
 
-# 5) INGEST vivo? (timer do mail-ingest executou nos ultimos 40min?)
-LAST=$(systemctl show mail-ingest-projetos.timer -p LastTriggerUSec --value 2>/dev/null | cut -d' ' -f1-2)
+# 5) INGEST vivo? (o servico do mail-ingest rodou nos ultimos 40min? mede o servico, nao o timer: start manual adia o timer relativo)
+LAST=$(systemctl show mail-ingest-projetos.service -p ExecMainStartTimestamp --value 2>/dev/null | cut -d' ' -f2-4)
 if [ -n "$LAST" ]; then
   AGE=$(( $(date +%s) - $(date -d "$LAST" +%s 2>/dev/null || echo 0) ))
   if [ $AGE -gt 2400 ]; then
     systemctl start mail-ingest-projetos.service 2>/dev/null
-    $NOTIFY "[supervisor] timer do mail-ingest parado ha $((AGE/60))min - ingest disparado manualmente." 2>/dev/null
+    $NOTIFY "[supervisor] mail-ingest sem rodar ha $((AGE/60))min - ingest disparado manualmente." 2>/dev/null
   fi
 fi
 
