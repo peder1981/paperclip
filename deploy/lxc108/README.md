@@ -56,6 +56,19 @@ em ciclo contínuo. A árvore espelha os caminhos absolutos no container
   expirou e dava 401, e o e-mail chegava sem virar issue. Avisos de `mailer-daemon`/`postmaster`
   não viram issue.
 
+## Conteúdo da entrega e assuntos encadeados (operador, 01/12/2026)
+
+`paperclip-send-mail` confere o pacote antes de enviar. Ele abre os `.zip` anexados e:
+- recusa entrega só com `.diff`/`.patch`: o fonte completo corrigido vai sempre, e o diff é complemento;
+- recusa envio que toque um fonte de cadeia (`etc/paperclip-cadeias.json`) sem levar **todos** os
+  fontes dessa cadeia **idênticos** a `origin/<branch da cadeia>`. A comparação ignora só CRLF/LF.
+  O `git fetch`/`git show` roda como `paperclip`, mesmo quando o script é chamado por sudo.
+
+Motivo: cada issue abria branch a partir de onde estava e nada voltava para uma linha única. Em
+01/12 havia três versões do `orta023d.prw`, e dois pacotes do mesmo dia levaram versões diferentes
+do `painel_dados.prw`. A cadeia `recebimentos` (painel + orta023d + ORTP004) passa a viver em
+`cadeia/recebimentos`; a consolidação das linhas divergentes ficou como issue de desenvolvimento.
+
 ## Script no lugar de modelo (decisão do operador, 01/12/2026)
 
 O que é só consulta e regra não gasta token. `paperclip-zelador` (sem modelo) substitui:

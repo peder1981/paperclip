@@ -32,6 +32,53 @@ real = os.path.realpath(body_file)
 if not real.startswith(OUTBOX) or not os.path.isfile(real):
     sys.exit("refused: body must be a file inside " + OUTBOX)
 
+# trava de conteudo da entrega (operador, 01/12/2026):
+# 1. diff/patch sozinho nao e entrega: vai o fonte completo corrigido;
+# 2. fonte de uma cadeia (/etc/paperclip-cadeias.json) so sai com TODOS os fontes da cadeia,
+#    identicos a origin/<branch da cadeia> - nunca uma versao de branch de issue.
+import json, subprocess, zipfile
+FONTE = _re.compile(r"\.(prw|prx|tlpp|ch|aph|apw|sql|py|sh|js|ts)$", _re.I)
+
+def _git(repo, *a):
+    cmd = ["git", "-C", repo, *a]
+    if os.geteuid() == 0:  # via sudo: o git roda como dono do repo, nunca cria arquivo de root no .git
+        cmd = ["runuser", "-u", "paperclip", "--", *cmd]
+    return subprocess.run(cmd, capture_output=True, timeout=90)
+
+if attachments:
+    membros = []  # (nome, bytes) dos anexos, abrindo .zip
+    for a in attachments:
+        r = os.path.realpath(a)
+        if not os.path.isfile(r):
+            continue
+        if zipfile.is_zipfile(r):
+            with zipfile.ZipFile(r) as z:
+                membros += [(n, z.read(n)) for n in z.namelist() if not n.endswith("/")]
+        else:
+            membros.append((os.path.basename(r), open(r, "rb").read()))
+    nomes = [n for n, _ in membros]
+    if any(_re.search(r"\.(diff|patch)$", n, _re.I) for n in nomes) and not any(FONTE.search(n) for n in nomes):
+        sys.exit("refused: entrega so com diff/patch. Anexe o fonte completo corrigido; o diff e complemento.")
+    for cad, c in json.load(open("/etc/paperclip-cadeias.json")).items():
+        alvo = {os.path.basename(f).lower(): f for f in c["fontes"]}
+        if not any(os.path.basename(n).lower() in alvo for n in nomes):
+            continue
+        _git(c["repo"], "fetch", "-q", "origin")
+        erros = []
+        for b, f in alvo.items():
+            ref = _git(c["repo"], "show", f"origin/{c['branch']}:{f}")
+            if ref.returncode:
+                erros.append(f"{f} nao existe em origin/{c['branch']}")
+                continue
+            achados = [d for n, d in membros if os.path.basename(n).lower() == b]
+            if not achados:
+                erros.append(f"falta {os.path.basename(f)}")
+            elif any(d.replace(b"\r\n", b"\n") != ref.stdout.replace(b"\r\n", b"\n") for d in achados):
+                erros.append(f"{os.path.basename(f)} difere de origin/{c['branch']}")
+        if erros:
+            sys.exit(f"refused: cadeia '{cad}' ({c['descricao']}): o pacote leva todos os fontes da cadeia, "
+                     f"identicos a origin/{c['branch']}. Problemas: " + "; ".join(erros))
+
 env = {}
 for line in open("/etc/paperclip-mail.env"):
     if "=" in line and not line.startswith("#"):
@@ -44,7 +91,7 @@ msg["To"] = to
 msg["Subject"] = subject
 msg["Reply-To"] = "caixa-projetos@example.invalid"
 msg["Date"] = formatdate(localtime=True)
-msg["Message-ID"] = make_msgid(domain="pm.me")
+msg["Message-ID"] = make_msgid(domain="example.invalid")
 msg.set_content(open(real, encoding="utf-8").read())
 
 for att_path in attachments:

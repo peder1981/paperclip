@@ -1,0 +1,17 @@
+{
+  "recebimentos": {
+    "descricao": "Painel de recebimentos + ORTA023D (arquivos bancarios -> PA7) + ORTP004 (dedup PA7)",
+    "repo": "/var/lib/paperclip/my-advpl-project",
+    "branch": "cadeia/recebimentos",
+    "fontes": [
+      "Cliente/Utilitarios/ORTBJOB/orta023d.prw",
+      "Cliente/Utilitarios/ORTBJOB/ORTP004.PRW",
+      "Cliente/Utilitarios/PAINEL-RECEBIMENTOS/fontes/painel_app.prw",
+      "Cliente/Utilitarios/PAINEL-RECEBIMENTOS/fontes/painel_dados.prw",
+      "Cliente/Utilitarios/PAINEL-RECEBIMENTOS/fontes/painel_ext.prw",
+      "Cliente/Utilitarios/PAINEL-RECEBIMENTOS/fontes/painel_grid.prw",
+      "Cliente/Utilitarios/PAINEL-RECEBIMENTOS/fontes/painel_hist.prw",
+      "Cliente/Utilitarios/PAINEL-RECEBIMENTOS/fontes/painel_json.prw"
+    ]
+  }
+}

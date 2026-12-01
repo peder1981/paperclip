@@ -115,8 +115,9 @@ def main(dry=False):
         corpo = (f"Reaberto pela trava de entrega: este issue tem fonte/entregável e foi concluído sem envio comprovado para "
                  f"{', '.join(faltam)}.\n\nRegra do operador: nada com fonte ou entregável fica `done` sem os DOIS envios: "
                  f"(1) {OPERADOR} e (2) e-mail do solicitante ({sol}).\n\nFaça agora:\n"
-                 f"1. Monte o pacote só com o resultado final (fontes de produção em CP-1252, diff, documento de mudança `{ident}-MUDANCA.md`; "
-                 f"sem harness, testes ou diagnóstico) em `/var/lib/paperclip/outbox/{ident}-entrega.zip`, e o corpo em `/var/lib/paperclip/outbox/{ident}-corpo.txt`.\n"
+                 f"1. Monte o pacote só com o resultado final: o FONTE COMPLETO corrigido de cada arquivo alterado (diff sozinho é recusado), "
+                 f"`{ident}-MUDANCA.md`, e, se tocar fonte de cadeia (/etc/paperclip-cadeias.json), TODOS os fontes da cadeia como estão na branch dela; "
+                 f"sem harness, testes ou diagnóstico. Caminho: `/var/lib/paperclip/outbox/{ident}-entrega.zip`, e o corpo em `/var/lib/paperclip/outbox/{ident}-corpo.txt`.\n"
                  + "".join(f"{k}. `sudo /usr/local/bin/paperclip-send-mail {d} \"[{ident}] Entrega - {titulo[:60]}\" "
                            f"/var/lib/paperclip/outbox/{ident}-corpo.txt --attach /var/lib/paperclip/outbox/{ident}-entrega.zip`\n"
                            for k, d in enumerate((OPERADOR, sol), 2))
