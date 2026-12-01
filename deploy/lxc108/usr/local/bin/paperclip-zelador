@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""paperclip-zelador: tarefas de rotina sem modelo (decisão do operador, 01/12/2026: o que
+pode ser script agendado não gasta token).
+
+  vigia     substitui o agente Sentinela Junior: acorda o dono de issue todo/in_progress
+            parada há 30 min; dono desligado (terminated) -> issue vai para o CTO.
+  higiene   substitui a rotina "Higiene diaria de status de projetos" do CTO: projeto com
+            todas as issues done/cancelled (e ao menos uma done) vira completed.
+  faxina    remove worktree git limpo de issue done/cancelled há mais de 1 dia
+            (a branch fica; só some a cópia de trabalho de ~3 GB).
+"""
+import glob, json, os, re, subprocess, sys, urllib.request, urllib.error
+
+C = "c9a85ff4-4643-4105-a6e5-0c6e54e3aea8"
+CTO = "6a50f8c5-8e0b-4dfb-9488-95490d69fe78"
+API = "http://127.0.0.1:3100"
+K = [l.split("=", 1)[1].strip() for l in open("/etc/paperclip-telegram.env") if l.startswith("PAPERCLIP_BOARD_API_KEY=")][0]
+
+
+def q(sql):
+    out = subprocess.run(["sudo", "-u", "postgres", "psql", "-d", "paperclip", "-At", "-F", "\x1f", "-R", "\x1e", "-c", sql],
+                         capture_output=True, env=dict(os.environ, PGCLIENTENCODING="UTF8")).stdout.decode("utf-8", "replace")
+    return [r.split("\x1f") for r in out.split("\x1e") if r.strip()]
+
+
+def api(path, method="GET", body=None):
+    r = urllib.request.Request(API + path, data=json.dumps(body).encode() if body else None, method=method,
+                               headers={"Authorization": "Bearer " + K, "Content-Type": "application/json"})
+    try:
+        return json.loads(urllib.request.urlopen(r, timeout=60).read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return {"_err": e.code, "body": e.read().decode()[:200]}
+
+
+def vigia():
+    # ponytail: "parada" = sem update/comentário na issue e sem run do dono há 30 min; bloqueios ficam com quem os resolve
+    rows = q(f"""
+      select i.id, i.identifier, a.id, a.status from issues i join agents a on a.id = i.assignee_agent_id
+      where i.company_id = '{C}' and i.status in ('todo','in_progress') and a.status <> 'paused'
+        and i.updated_at < now() - interval '30 min'
+        and not exists (select 1 from issue_comments c where c.issue_id = i.id and c.created_at > now() - interval '30 min')
+        and not exists (select 1 from heartbeat_runs r where r.agent_id = a.id
+                        and (r.status in ('queued','running') or r.created_at > now() - interval '30 min'))
+      order by i.updated_at""")
+    acordados = {}
+    for iid, ident, aid, st in rows:
+        if st == "terminated":
+            api(f"/api/issues/{iid}", "PATCH", {"assigneeAgentId": CTO,
+                "comment": "Zelador: o responsável foi desligado; issue encaminhada ao CTO para redistribuir."})
+            print("ao CTO", ident)
+        elif aid not in acordados:
+            x = api(f"/api/agents/{aid}/wakeup", "POST", {"reason": f"Zelador: {ident} parada há 30 min — retomar"})
+            acordados[aid] = ident
+            print("acordado", ident, x.get("_err", "ok"))
+
+
+def higiene():
+    rows = q(f"""
+      select p.id, p.name from projects p
+      where p.company_id = '{C}' and p.archived_at is null and p.status in ('in_progress','planned','backlog','active')
+        and exists (select 1 from issues i where i.project_id = p.id and i.status = 'done')
+        and not exists (select 1 from issues i where i.project_id = p.id and i.status not in ('done','cancelled'))""")
+    for pid, nome in rows:
+        x = api(f"/api/projects/{pid}", "PATCH", {"status": "completed"})
+        print("concluído", nome, x.get("_err", "ok"))
+
+
+def faxina():
+    fechados = {r[0] for r in q(f"select identifier from issues where company_id = '{C}' "
+                                "and status in ('done','cancelled') and coalesce(completed_at, updated_at) < now() - interval '1 day'")}
+    for w in glob.glob("/var/lib/paperclip/worktrees/*"):
+        m = re.search(r"(\d+)", os.path.basename(w))
+        if not (m and os.path.isfile(w + "/.git") and f"JMP-{m.group(1)}" in fechados):
+            continue  # só worktree (não clone) de issue fechada
+        git = ["sudo", "-u", "paperclip", "git", "-C", w]
+        if subprocess.run(git + ["status", "--porcelain"], capture_output=True, text=True).stdout.strip():
+            continue  # tem alteração não commitada: não mexe
+        r = subprocess.run(git + ["worktree", "remove", w], capture_output=True, text=True)
+        print("worktree removido" if r.returncode == 0 else "falha ao remover", w, r.stderr.strip()[:120])
+
+
+if __name__ == "__main__":
+    {"vigia": vigia, "higiene": higiene, "faxina": faxina}[sys.argv[1]]()

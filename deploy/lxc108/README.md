@@ -50,8 +50,21 @@ em ciclo contínuo. A árvore espelha os caminhos absolutos no container
 - `mail-ingest-projetos` (oneshot, timer `*:05/15`) tem timeout de 60 s no IMAP e `TimeoutStartSec=5min`:
   em 26/11 ficou horas pendurado segurando a única sessão do bridge, e o fetch da rotina travava atrás dele.
 - O restart periódico do Proton Bridge roda no minuto 30, longe do fetch do minuto 0.
-- Com e-mail novo, a Secretina atribui a issue de execução ao CTO em vez de fechá-la: menção em
-  issue fechada no mesmo run é cancelada e o CTO não acorda.
+- Desde 01/12 o e-mail vira issue só pelo `mail-ingest-projetos`, atribuída direto ao CTO, com o
+  remetente registrado como solicitante. A rotina "Resumo a cada 2h" e a Secretina estão pausadas.
+  O script usa a chave do board de `/etc/paperclip-telegram.env`: o token do CLI em `auth.json`
+  expirou e dava 401, e o e-mail chegava sem virar issue. Avisos de `mailer-daemon`/`postmaster`
+  não viram issue.
+
+## Script no lugar de modelo (decisão do operador, 01/12/2026)
+
+O que é só consulta e regra não gasta token. `paperclip-zelador` (sem modelo) substitui:
+- `vigia` (a cada 15 min): faz o papel da Sentinela Junior, agora pausada. Acorda o dono de issue
+  `todo`/`in_progress` sem atividade há 30 min, um wake por agente. Dono desligado: a issue vai ao CTO;
+- `higiene` (07:00): faz o papel da rotina "Higiene diária" do CTO, agora pausada. Projeto com
+  todas as issues done/cancelled e ao menos uma done vira `completed`, pela API (fica no log de atividade);
+- `faxina` (minuto 30): remove worktree limpo de issue fechada há mais de 1 dia. A branch fica.
+  Cada worktree do my-advpl-project tem cerca de 3 GB, e eles enchiam o disco.
 
 ## Trava de entrega (regra do operador, 01/12/2026)
 
@@ -76,8 +89,10 @@ As instruções dos agentes (`AGENTS.md`) trazem a mesma regra, com o comando de
   run o opencode reinstalava o plugin do npm numa home descartável. `var/lib/paperclip/.config/opencode/package.json`
   agora fixa a mesma versão do binário. Depois de atualizar o opencode, alinhe a versão e rode
   `npm install` nessa pasta como `paperclip`.
-- `paperclip.service.d/20-memory.conf`: teto de 4 GB e swap zero no serviço. O OOM mata o maior
-  processo do serviço (o run) em vez de levar o container inteiro para o swap.
+- `paperclip.service.d/20-memory.conf`: teto de 5 GB e swap zero no serviço. Com 4 GB, seis runs
+  em paralelo (cerca de 700 MB por run Claude) levaram o serviço a reiniciar em ciclo em 01/12.
+- Cada agente ativo tem `runtimeConfig.heartbeat.maxConcurrentRuns = 1` (o padrão era 4). O CTO
+  chegou a ter 4 runs ao mesmo tempo; agora o excedente espera na fila.
 - `opencode-memguard` (cron a cada minuto) encerra qualquer `opencode run` acima de 3 GB e avisa no Telegram.
 - A Sentinela tem `timeoutSec` 900 no adapter.
 - Pausar um agente fica preso em `pausing` se um run antigo `cancelled` não tiver prova de parada
@@ -104,7 +119,7 @@ Endereços de e-mail reais foram trocados antes do commit. Ao reinstalar, substi
 ```sh
 cp -a usr etc var /            # como root na LXC 108, após trocar os placeholders
 chmod 700 /usr/local/bin/paperclip-{manager,verify,watchdog,deliver,autofallback,healthcheck,notify} \
-          /usr/local/bin/opencode-memguard /usr/local/bin/paperclip-delivery-gate \
+          /usr/local/bin/opencode-memguard /usr/local/bin/paperclip-{delivery-gate,zelador} \
           /usr/local/bin/{guardian-watch,revert-fallback}
 crontab crontab-root.txt
 systemctl daemon-reload

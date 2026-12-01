@@ -53,10 +53,13 @@ def safe_name(name):
 
 API = "http://127.0.0.1:3100/api"
 COMPANY = "c9a85ff4-4643-4105-a6e5-0c6e54e3aea8"
-TRIAGE_AGENT = "49671c76-ceb9-4aec-ba71-bde2995c1721"  # Secretina - leitura/triagem de e-mail
+TRIAGE_AGENT = "6a50f8c5-8e0b-4dfb-9488-95490d69fe78"  # CTO direto: triagem de e-mail e script, sem intermediario
 AUTH = "/root/.paperclip/auth.json"
 
 def board_token():
+    for l in open("/etc/paperclip-telegram.env"):  # chave do board; o token do CLI em auth.json expira (401)
+        if l.startswith("PAPERCLIP_BOARD_API_KEY="):
+            return l.split("=", 1)[1].strip()
     try:
         d = json.load(open(AUTH))
         c = d["credentials"]
@@ -76,7 +79,7 @@ def issue_create(subj, sender, uid, body):
             f"1. Leia o corpo em /var/lib/paperclip/inbox/mail-{uid}-*.txt e TODOS os anexos no mesmo diretorio.\n"
             f"2. ANTES de qualquer coisa, pesquise o board por assunto igual/parecido: tema ja existente (done ou em andamento) = feche esta issue como duplicata apontando a original - NAO reatribua a ninguem.\n"
             f"3. Corpo vazio/sem escopo: pesquise o board pelo assunto; sem correspondencia = decida a opcao mais segura (ex.: registrar pendencia de conteudo e fechar, ou criar issue de esclarecimento ao remetente SEM enviar e-mail sem autorizacao) - nunca termine so para aguardar decisao.\n"
-            f"4. Demanda real e nova: produza resumo estruturado (objetivo, escopo, prazos, anexos) e encaminhe ao CTO (@Chief Tecnology Officer) para criar o projeto e delegar por especialidade.\n"
+            f"4. Demanda real e nova: crie o projeto e delegue por especialidade. Solicitante (recebe a entrega junto com o operador): {sender}\n"
             f"5. Nunca termine em espera sem caminho de retomada (LEI DA ESPERA ATIVA + EMENDAS).")
     payload = {"title": f"[MAIL] {subj[:80]}", "description": desc, "assigneeAgentId": TRIAGE_AGENT}
     try:
@@ -112,6 +115,8 @@ def main():
         msg = email.message_from_bytes(d[0][1], policy=policy.default)
         subj = str(msg.get("Subject", ""))
         sender = str(msg.get("From", ""))
+        if re.match(r"(mailer-daemon|postmaster|no-?reply)@", email.utils.parseaddr(sender)[1], re.I):
+            seen_uid.add(uid); continue  # aviso automatico (devolucao/atraso): nao e demanda
         body = ""
         html_body = ""
         for bp in msg.walk():

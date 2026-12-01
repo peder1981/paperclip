@@ -1,0 +1,4 @@
+# tarefas de rotina sem modelo (substituem Sentinela, Secretina e a higiene do CTO)
+*/15 * * * * root /usr/local/bin/paperclip-zelador vigia >> /var/log/paperclip-zelador.log 2>&1
+0 7 * * * root /usr/local/bin/paperclip-zelador higiene >> /var/log/paperclip-zelador.log 2>&1
+30 * * * * root /usr/local/bin/paperclip-zelador faxina >> /var/log/paperclip-zelador.log 2>&1
