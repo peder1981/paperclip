@@ -137,16 +137,25 @@ check_http() {
     local port=$1
     local description=$2
     local response
+    local fails="/run/monitor-lxc${LXC_ID}-${port}.fails"
     
     # ponytail: probe dentro do CT via localhost (funciona com bind 127.0.0.1 ou 0.0.0.0) — mesmo padrão do monitor-blu.sh
     response=$(pct exec $LXC_ID -- timeout 5 curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${port}/" 2>/dev/null || echo "000")
     
     if [ "$response" = "200" ]; then
         log "INFO: $description ($port) - OK"
+        rm -f "$fails"
         return 0
+    fi
+    # ponytail: so alerta na 2a falha seguida (20 min); 1 falha isolada costuma ser host lento, nao app fora
+    local n=$(( $(cat "$fails" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "$fails"
+    if [ "$n" -lt 2 ]; then
+        log "INFO: $description ($port) sem resposta (HTTP $response), falha 1 — alerta so se repetir"
+        return 1
     else
         alert "WARN" "Serviço $description não respondendo" \
-            "O serviço $description na porta $port não está respondendo." \
+            "O serviço $description na porta $port não respondeu em $n verificações seguidas." \
             "IP: $LXC_IP\nPorta: $port\nHTTP Code: $response\nTimestamp: $(date '+%Y-%m-%d %H:%M:%S')"
         return 1
     fi
