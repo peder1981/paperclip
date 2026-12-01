@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""paperclip-delivery-gate: issue com fonte ou entregável só fica `done` com envio comprovado.
+
+Regra do operador (01/12/2026): nenhum issue cujo resultado seja fonte ou qualquer entregável
+pode ficar concluído sem (1) envio para o e-mail do operador e (2) envio para o e-mail do
+solicitante. Prova = ledger de paperclip-send-mail (/var/lib/paperclip-mail/sent.log), envio
+COM anexo para os dois endereços.
+
+Unidade de entrega = issue concluído fora de rotina cujo pai é nulo ou execução de rotina;
+as filhas são etapas e vão no pacote da unidade. Cobertura = envio aos dois para o próprio
+JMP, para qualquer JMP da árvore dele ou para um [JMP-NNN] citado no título.
+Sem cobertura 20 min depois de concluído: o issue volta para `todo` com o dono, com a
+instrução exata de envio. Na 3ª reabertura para e avisa o operador no Telegram.
+Concluído pelo operador (ator usuário) não é reaberto.
+"""
+import json, os, re, subprocess, sys, urllib.request, urllib.error
+from datetime import datetime, timedelta, timezone
+
+OPERADOR = "OPERADOR_EMAIL"
+SOLICITANTE_PADRAO = "SOLICITANTE_PADRAO_EMAIL"
+NAO_SOLICITANTES = {OPERADOR, "CAIXA_PROJETOS_EMAIL"}
+LEDGER = "/var/lib/paperclip-mail/sent.log"
+STATE = "/var/lib/paperclip-mail/gate-state.json"
+DESDE = "2026-11-17"           # retroativo: 14 dias antes da regra
+CARENCIA = timedelta(minutes=20)  # o bridge envia o pacote automático nesse intervalo
+MAX_REABERTURAS = 3
+CTO = "6a50f8c5-8e0b-4dfb-9488-95490d69fe78"
+API = "http://127.0.0.1:3100"
+K = [l.split("=", 1)[1].strip() for l in open("/etc/paperclip-telegram.env") if l.startswith("PAPERCLIP_BOARD_API_KEY=")][0]
+ENTREGAVEL = re.compile(r"\.(prw|tlpp|prx|ch|sql|zip|diff|patch|py|sh|md|pdf|xlsx|docx|csv)\b|\b(fonte|patch|pacote|entrega|diff|compil)", re.I)
+SOLIC = re.compile(r"\b(?:solicitante|remetente|from|de)\b\W{0,3}[^<\n@]{0,80}?<?(?<![\w.+-])([\w.+-]+@[\w-]+(?:\.[\w-]+)+)", re.I)
+
+
+def q(sql):
+    out = subprocess.run(["sudo", "-u", "postgres", "psql", "-d", "paperclip", "-At", "-F", "\x1f", "-R", "\x1e", "-c", sql],
+                         capture_output=True, env=dict(os.environ, PGCLIENTENCODING="UTF8")).stdout.decode("utf-8", "replace")
+    return [r.split("\x1f") for r in out.split("\x1e") if r.strip()]
+
+
+def api(path, method="GET", body=None):
+    r = urllib.request.Request(API + path, data=json.dumps(body).encode() if body else None, method=method,
+                               headers={"Authorization": "Bearer " + K, "Content-Type": "application/json"})
+    try:
+        return json.loads(urllib.request.urlopen(r, timeout=60).read())
+    except urllib.error.HTTPError as e:
+        return {"_err": e.code, "body": e.read().decode()[:200]}
+
+
+def ledger():
+    env = {}
+    try:
+        for line in open(LEDGER, encoding="utf-8"):
+            p = line.rstrip("\n").split("\t")
+            if len(p) == 4 and p[3] != "0":
+                env.setdefault(p[1], set()).add(p[2].lower())
+    except FileNotFoundError:
+        pass
+    return env
+
+
+def solicitante(texto):
+    for m in SOLIC.finditer(texto):
+        if m.group(1).lower() not in NAO_SOLICITANTES:
+            return m.group(1).lower()
+    return SOLICITANTE_PADRAO
+
+
+def main(dry=False):
+    enviados = ledger()
+    state = json.load(open(STATE)) if os.path.exists(STATE) else {}
+    issues = {r[0]: r for r in q(
+        "select i.id, i.identifier, coalesce(i.parent_id::text,''), i.status, coalesce(i.origin_kind,''), "
+        "coalesce(to_char(i.completed_at at time zone 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS'),''), coalesce(i.assignee_agent_id::text,''), "
+        "i.title, coalesce(i.description,'') from issues i where i.company_id='c9a85ff4-4643-4105-a6e5-0c6e54e3aea8'")}
+    filhos = {}
+    for r in issues.values():
+        filhos.setdefault(r[2], []).append(r[0])
+    agentes_ativos = {r[0] for r in q("select id from agents where status not in ('terminated')")}
+    agora = datetime.now(timezone.utc)
+    reabertos, escalados = [], []
+    for iid, (_, ident, pai, status, origem, fim, dono, titulo, desc) in issues.items():
+        if status != "done" or origem == "routine_execution" or not fim or fim < DESDE:
+            continue
+        if pai and issues.get(pai, [None] * 5)[4] != "routine_execution":
+            continue  # etapa: vai no pacote da unidade
+        if agora - datetime.fromisoformat(fim).replace(tzinfo=timezone.utc) < CARENCIA:
+            continue
+        arvore, pilha = [], [iid]
+        while pilha:
+            x = pilha.pop(); arvore.append(x); pilha.extend(filhos.get(x, []))
+        ids = {issues[x][1] for x in arvore} | set(re.findall(r"JMP-\d+", titulo))
+        texto = " ".join(issues[x][7] + " " + issues[x][8] for x in arvore)
+        comentarios = q("select string_agg(body, ' ') from issue_comments where issue_id in (" +
+                        ",".join("'" + x + "'" for x in arvore) + ")")
+        texto += " " + (comentarios[0][0] if comentarios else "")
+        if not ENTREGAVEL.search(texto):
+            continue  # sem fonte nem entregável (ex.: aviso de e-mail devolvido)
+        quem = q("select actor_type from activity_log where entity_id='" + iid + "' and action='issue.updated' "
+                 "and details->'changes'->'status'->>'to'='done' order by created_at desc limit 1")
+        if quem and quem[0][0] == "user":
+            continue  # o operador concluiu
+        sol = solicitante(texto)
+        if re.match(r"(mailer-daemon|postmaster|no-?reply)@", sol):
+            continue  # aviso automático de e-mail (devolução/atraso), não é pedido
+        destinos = set().union(*[enviados.get(j, set()) for j in ids])
+        faltam = [d for d in (OPERADOR, sol) if d not in destinos]
+        if not faltam:
+            continue
+        n = state.get(ident, 0)
+        if n >= MAX_REABERTURAS:
+            if state.get(ident + ":avisado") != fim:
+                escalados.append(ident); state[ident + ":avisado"] = fim
+            continue
+        resp = dono if dono in agentes_ativos else CTO
+        corpo = (f"Reaberto pela trava de entrega: este issue tem fonte/entregável e foi concluído sem envio comprovado para "
+                 f"{', '.join(faltam)}.\n\nRegra do operador: nada com fonte ou entregável fica `done` sem os DOIS envios: "
+                 f"(1) {OPERADOR} e (2) e-mail do solicitante ({sol}).\n\nFaça agora:\n"
+                 f"1. Monte o pacote só com o resultado final (fontes de produção em CP-1252, diff, documento de mudança `{ident}-MUDANCA.md`; "
+                 f"sem harness, testes ou diagnóstico) em `/var/lib/paperclip/outbox/{ident}-entrega.zip`, e o corpo em `/var/lib/paperclip/outbox/{ident}-corpo.txt`.\n"
+                 + "".join(f"{k}. `sudo /usr/local/bin/paperclip-send-mail {d} \"[{ident}] Entrega - {titulo[:60]}\" "
+                           f"/var/lib/paperclip/outbox/{ident}-corpo.txt --attach /var/lib/paperclip/outbox/{ident}-entrega.zip`\n"
+                           for k, d in enumerate((OPERADOR, sol), 2))
+                 + f"4. Comente o resultado dos dois envios e só então feche `done`. Fechar sem os dois envios reabre de novo "
+                 f"(reabertura {n + 1} de {MAX_REABERTURAS}; na última o operador é avisado).")
+        if dry:
+            print("REABRIRIA", ident, "faltam", faltam, "solicitante", sol); continue
+        x = api(f"/api/issues/{iid}", "PATCH", {"status": "todo", "assigneeAgentId": resp, "comment": corpo})
+        if "_err" in x:
+            print("falha ao reabrir", ident, x, file=sys.stderr); continue
+        state[ident] = n + 1
+        reabertos.append(ident)
+    if not dry:
+        json.dump(state, open(STATE, "w"))
+        msg = []
+        if reabertos:
+            msg.append("🔁 Reabertos sem entrega comprovada (operador + solicitante): " + ", ".join(reabertos))
+        if escalados:
+            msg.append(f"🚨 {MAX_REABERTURAS}ª reabertura sem entrega, precisa de você: " + ", ".join(escalados))
+        if msg:
+            subprocess.run(["/usr/local/bin/paperclip-notify", "\n".join(msg)], timeout=30)
+            print("\n".join(msg))
+
+
+if __name__ == "__main__":
+    main(dry="--dry-run" in sys.argv)

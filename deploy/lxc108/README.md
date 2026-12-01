@@ -53,6 +53,20 @@ em ciclo contínuo. A árvore espelha os caminhos absolutos no container
 - Com e-mail novo, a Secretina atribui a issue de execução ao CTO em vez de fechá-la: menção em
   issue fechada no mesmo run é cancelada e o CTO não acorda.
 
+## Trava de entrega (regra do operador, 01/12/2026)
+
+Nada cujo resultado seja fonte ou entregável fica `done` sem dois envios com anexo: para o
+e-mail do operador e para o e-mail do solicitante (remetente do pedido; sem outro, o endereço
+do cliente). `paperclip-delivery-gate` (cron a cada 5 min) confere o ledger `sent.log`:
+- a unidade é o issue principal; as filhas vão no pacote dele. Um envio de qualquer JMP da
+  árvore, ou de um `[JMP-NNN]` citado no título, cobre a unidade;
+- depois de 20 min de carência (envio automático do bridge), o issue volta para `todo` com o dono
+  e a instrução exata de envio; na 3ª reabertura o operador é avisado no Telegram;
+- não reabre: execuções de rotina, issues sem fonte/entregável, avisos de `mailer-daemon` e
+  issues concluídos pelo próprio operador;
+- placeholders: `OPERADOR_EMAIL`, `SOLICITANTE_PADRAO_EMAIL` e `CAIXA_PROJETOS_EMAIL`.
+As instruções dos agentes (`AGENTS.md`) trazem a mesma regra, com o comando de envio.
+
 ## Memória dos runs de agente (opencode)
 
 - Em 01/12/2026 runs da Sentinela (`opencode` + lfm3-omni) chegaram a 5 GB cada, esgotaram os 6 GB
@@ -90,7 +104,7 @@ Endereços de e-mail reais foram trocados antes do commit. Ao reinstalar, substi
 ```sh
 cp -a usr etc var /            # como root na LXC 108, após trocar os placeholders
 chmod 700 /usr/local/bin/paperclip-{manager,verify,watchdog,deliver,autofallback,healthcheck,notify} \
-          /usr/local/bin/opencode-memguard \
+          /usr/local/bin/opencode-memguard /usr/local/bin/paperclip-delivery-gate \
           /usr/local/bin/{guardian-watch,revert-fallback}
 crontab crontab-root.txt
 systemctl daemon-reload
