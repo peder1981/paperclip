@@ -1,0 +1,7 @@
+#!/bin/sh
+# Encerra "opencode run" acima de 3 GB de RSS: em 01/12/2026 runs da Sentinela travados esperando o modelo
+# incharam ate 5 GB, esgotaram os 6 GB da LXC 108 e pararam postgres/cron por I/O de swap.
+ps -eo pid=,rss=,args= | awk '$3 ~ /opencode$/ && $4 == "run" && $2 > 3145728 {print $1, int($2/1024)}' | while read pid mb; do
+  kill -9 "$pid" && logger -t opencode-memguard "opencode run pid $pid com ${mb}MB encerrado" \
+    && /usr/local/bin/paperclip-notify "[memguard] opencode run com ${mb}MB encerrado na LXC 108 (limite 3GB) — modelo travado?" 2>/dev/null
+done

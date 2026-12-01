@@ -51,6 +51,24 @@ em ciclo contínuo. A árvore espelha os caminhos absolutos no container
 - Com e-mail novo, a Secretina atribui a issue de execução ao CTO em vez de fechá-la: menção em
   issue fechada no mesmo run é cancelada e o CTO não acorda.
 
+## Memória dos runs de agente (opencode)
+
+- Em 01/12/2026 runs da Sentinela (`opencode` + lfm3-omni) chegaram a 5 GB cada, esgotaram os 6 GB
+  da LXC 108 e o swap, e pararam postgres, cron e ssh por I/O (pressão de I/O em 99%). O host ficou
+  com load 72.
+- Causa: a config do opencode fixava `@opencode-ai/plugin` 1.14.25, mas o binário é 1.18.32. A cada
+  run o opencode reinstalava o plugin do npm numa home descartável. `var/lib/paperclip/.config/opencode/package.json`
+  agora fixa a mesma versão do binário. Depois de atualizar o opencode, alinhe a versão e rode
+  `npm install` nessa pasta como `paperclip`.
+- `paperclip.service.d/20-memory.conf`: teto de 4 GB e swap zero no serviço. O OOM mata o maior
+  processo do serviço (o run) em vez de levar o container inteiro para o swap.
+- `opencode-memguard` (cron a cada minuto) encerra qualquer `opencode run` acima de 3 GB e avisa no Telegram.
+- A Sentinela tem `timeoutSec` 900 no adapter.
+- Pausar um agente fica preso em `pausing` se um run antigo `cancelled` não tiver prova de parada
+  (`result_json.executionCancellation.state = acknowledged`). Em 01/12 havia 4 desses, de 30/10 a
+  12/11, no CTO, na Sentinela e no Dev Sênior; foram marcados depois de conferido que os processos
+  não existiam mais.
+
 ## Segredos
 
 Nenhum segredo está no repositório. A chave do board é lida em tempo de execução de
@@ -70,6 +88,7 @@ Endereços de e-mail reais foram trocados antes do commit. Ao reinstalar, substi
 ```sh
 cp -a usr etc var /            # como root na LXC 108, após trocar os placeholders
 chmod 700 /usr/local/bin/paperclip-{manager,verify,watchdog,deliver,autofallback,healthcheck,notify} \
+          /usr/local/bin/opencode-memguard \
           /usr/local/bin/{guardian-watch,revert-fallback}
 crontab crontab-root.txt
 systemctl daemon-reload
