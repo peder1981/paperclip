@@ -28,7 +28,7 @@ X-Mailer: Proxmox Monitor Script
 EMAILHEADER
 
 # Append body
-echo "$BODY" >> "$TMPFILE"
+printf "%b\n" "$BODY" >> "$TMPFILE"  # %b: os monitores montam o corpo com quebras escapadas
 
 # Send via postfix
 sendmail -t < "$TMPFILE" && \
