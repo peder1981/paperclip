@@ -47,6 +47,8 @@ em ciclo contínuo. A árvore espelha os caminhos absolutos no container
   e-mails antes da rotina, que via lista vazia: e-mail novo sumia sem virar issue.
 - O script trava (`flock`) contra execuções paralelas e deduplica por Message-ID, além do UID:
   quando o bridge ressincroniza, o UIDVALIDITY muda e a caixa inteira voltava como "nova".
+- `mail-ingest-projetos` (oneshot, timer `*:05/15`) tem timeout de 60 s no IMAP e `TimeoutStartSec=5min`:
+  em 26/11 ficou horas pendurado segurando a única sessão do bridge, e o fetch da rotina travava atrás dele.
 - O restart periódico do Proton Bridge roda no minuto 30, longe do fetch do minuto 0.
 - Com e-mail novo, a Secretina atribui a issue de execução ao CTO em vez de fechá-la: menção em
   issue fechada no mesmo run é cancelada e o CTO não acorda.

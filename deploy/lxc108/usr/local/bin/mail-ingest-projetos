@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Ingestao de PDFs enviados a caixa-projetos@example.invalid (IMAP Proton Bridge, somente leitura)."""
+import imaplib, ssl, email, email.utils, hashlib, json, os, re, subprocess, sys, urllib.parse, urllib.request
+from email import policy
+
+MAILENV = "/etc/paperclip-mail.env"
+TGENV = "/etc/paperclip-telegram.env"
+INBOX = "/var/lib/paperclip/inbox"
+TECNICO = "/var/lib/paperclip/inbox/tecnico"
+TECH_RE = r"layout|especifica|vers[aã]o|versao|bjrv|manual|conciliac|credishop|banesecard|layout"
+STATE = "/var/lib/paperclip/mail-ingest/state.json"
+OUTBOX = "/var/lib/paperclip/outbox"
+DEDUP_DIRS = ["/var/lib/paperclip/inbox", "/var/lib/paperclip/inbox/tecnico", "/var/lib/paperclip/docs"]
+TARGET = "caixa-projetos@example.invalid"
+
+def read_env(path):
+    out = {}
+    for line in open(path, encoding="utf-8"):
+        if "=" in line and not line.startswith("#"):
+            k, v = line.strip().split("=", 1); out[k] = v.strip('"').strip("'")
+    return out
+
+def tg_send(text):
+    t = read_env(TGENV)
+    try:
+        data = urllib.parse.urlencode({"chat_id": t["TELEGRAM_ALLOWED_USER_ID"], "text": text[:3900]}).encode()
+        urllib.request.urlopen(f"https://api.telegram.org/bot{t['TELEGRAM_BOT_TOKEN']}/sendMessage", data=data, timeout=20).read()
+    except Exception as e:
+        print("telegram_error", type(e).__name__)
+
+def sha_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def known_hashes():
+    known = set()
+    for d in DEDUP_DIRS:
+        if not os.path.isdir(d):
+            continue
+        for root, _dirs, files in os.walk(d):
+            for f in files:
+                if not f.lower().endswith((".png",".jpg",".jpeg",".gif")):
+                    known.add(sha_file(os.path.join(root, f)))
+    return known
+
+def safe_name(name):
+    base = re.sub(r"[^A-Za-z0-9._ -]", "_", os.path.basename(name)).strip() or "anexo.bin"
+    return base
+
+
+API = "http://127.0.0.1:3100/api"
+COMPANY = "c9a85ff4-4643-4105-a6e5-0c6e54e3aea8"
+TRIAGE_AGENT = "49671c76-ceb9-4aec-ba71-bde2995c1721"  # Secretina - leitura/triagem de e-mail
+AUTH = "/root/.paperclip/auth.json"
+
+def board_token():
+    try:
+        d = json.load(open(AUTH))
+        c = d["credentials"]
+        if isinstance(c, str):
+            c = json.loads(c)
+        return list(c.values())[0]["token"]
+    except Exception:
+        return None
+
+def issue_create(subj, sender, uid, body):
+    tok = board_token()
+    if not tok:
+        print("issue_error no_token"); return
+    desc = (f"Demanda recebida por e-mail ({TARGET}).\n\n"
+            f"UID: {uid}\nRemetente: {sender}\nAssunto: {subj}\n\n---\n\n{body[:6000]}\n\n"
+            f"INSTRUCAO (triagem - EMENDAS 1 e 2 aplicaveis):\n"
+            f"1. Leia o corpo em /var/lib/paperclip/inbox/mail-{uid}-*.txt e TODOS os anexos no mesmo diretorio.\n"
+            f"2. ANTES de qualquer coisa, pesquise o board por assunto igual/parecido: tema ja existente (done ou em andamento) = feche esta issue como duplicata apontando a original - NAO reatribua a ninguem.\n"
+            f"3. Corpo vazio/sem escopo: pesquise o board pelo assunto; sem correspondencia = decida a opcao mais segura (ex.: registrar pendencia de conteudo e fechar, ou criar issue de esclarecimento ao remetente SEM enviar e-mail sem autorizacao) - nunca termine so para aguardar decisao.\n"
+            f"4. Demanda real e nova: produza resumo estruturado (objetivo, escopo, prazos, anexos) e encaminhe ao CTO (@Chief Tecnology Officer) para criar o projeto e delegar por especialidade.\n"
+            f"5. Nunca termine em espera sem caminho de retomada (LEI DA ESPERA ATIVA + EMENDAS).")
+    payload = {"title": f"[MAIL] {subj[:80]}", "description": desc, "assigneeAgentId": TRIAGE_AGENT}
+    try:
+        req = urllib.request.Request(f"{API}/companies/{COMPANY}/issues",
+            data=json.dumps(payload).encode(), method="POST",
+            headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
+        r = json.loads(urllib.request.urlopen(req, timeout=20).read())
+        print("issue_created", r.get("identifier") or r.get("id"))
+    except Exception as e:
+        print("issue_error", type(e).__name__, str(e)[:120])
+
+def main():
+    os.makedirs(INBOX, exist_ok=True)
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    state = json.load(open(STATE)) if os.path.exists(STATE) else {"uids": [], "hashes": []}
+    seen_uid = set(state["uids"])
+    known = known_hashes() | set(state["hashes"])
+    env = read_env(MAILENV)
+    ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+    m = imaplib.IMAP4("127.0.0.1", int(env.get("MAIL_IMAP_PORT", "1143")), timeout=60)  # sem timeout ficava horas pendurado segurando a unica sessao do bridge
+    m.starttls(ssl_context=ctx)
+    m.login(env["MAIL_IMAP_USER"], env["MAIL_IMAP_PASS"])
+    m.select("Folders/caixa-projetos", readonly=True)
+    typ, data = m.search(None, "TO", f'"{TARGET}"')
+    ids = data[0].split()
+    new_files, skipped = [], 0
+    for mid in ids:
+        typ, uidresp = m.fetch(mid, "(UID)")
+        uid = re.search(rb"UID (\d+)", uidresp[0]).group(1).decode()
+        if uid in seen_uid:
+            continue
+        typ, d = m.fetch(mid, "(BODY.PEEK[])")
+        msg = email.message_from_bytes(d[0][1], policy=policy.default)
+        subj = str(msg.get("Subject", ""))
+        sender = str(msg.get("From", ""))
+        body = ""
+        html_body = ""
+        for bp in msg.walk():
+            fn = bp.get_filename()
+            if bp.get_content_type() == "text/plain" and not fn:
+                try:
+                    body += bp.get_payload(decode=True).decode("utf-8", errors="replace")
+                except Exception:
+                    pass
+            elif bp.get_content_type() in ("text/html", "multipart/related") and not fn:
+                try:
+                    html_body += bp.get_payload(decode=True).decode("utf-8", errors="replace")
+                except Exception:
+                    pass
+        if not body.strip() and html_body.strip():
+            import html as _html
+            _t = re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", html_body, flags=re.S|re.I)
+            _t = re.sub(r"<br\s*/?>|</p>|</div>|</tr>", "\n", _t, flags=re.I)
+            _t = re.sub(r"<[^>]+>", " ", _t)
+            _t = _html.unescape(_t)
+            _t = re.sub(r"[ \t]+", " ", _t)
+            _t = re.sub(r"\n\s*\n+", "\n", _t)
+            body = _t.strip()
+        mtxt = f"UID: {uid}\nFrom: {sender}\nSubject: {subj}\nDate: {msg.get('Date','')}\n\n{body[:8000]}\n"
+        mname = safe_name(f"mail-{uid}-{subj[:40]}.txt")
+        mpath = os.path.join(INBOX, mname)
+        with open(mpath, "w", encoding="utf-8") as mf:
+            mf.write(mtxt)
+        new_files.append(os.path.basename(mpath))
+        issue_create(subj, sender, uid, body)
+        # feedback automatico ao solicitante
+        try:
+            from_addr = email.utils.parseaddr(sender)[1]
+            if from_addr and "@" in from_addr:
+                os.makedirs(OUTBOX, exist_ok=True)
+                bf = os.path.join(OUTBOX, f"fb-{uid}.txt")
+                with open(bf, "w", encoding="utf-8") as fb:
+                    fb.write(f"Recebido!\n\nAssunto: {subj}\n\nSua solicitacao entrou na fila de processamento e sera analisada pela equipe. Voce recebera retorno com o numero da demanda e os proximos passos.\n\n-- Equipe de Projetos")
+                subprocess.run(["/usr/local/bin/paperclip-send-mail", from_addr, f"[caixa-projetos] Recebido: {subj[:60]}", bf], timeout=30, capture_output=True)
+        except Exception as e:
+            print("feedback_error", type(e).__name__)
+        for part in msg.walk():
+            fn = part.get_filename()
+            if not fn:
+                continue
+            payload = part.get_payload(decode=True) or b""
+            h = hashlib.sha256(payload).hexdigest()
+            if h in known:
+                skipped += 1
+                continue
+            name = safe_name(fn)
+            dest_dir = TECNICO if re.search(TECH_RE, name, re.I) else INBOX
+            os.makedirs(dest_dir, exist_ok=True)
+            path = os.path.join(dest_dir, name)
+            if os.path.exists(path):
+                root_, ext = os.path.splitext(name)
+                path = os.path.join(dest_dir, f"{root_}_{h[:8]}{ext}")
+            with open(path, "wb") as fh:
+                fh.write(payload)
+            known.add(h)
+            state["hashes"].append(h)
+            new_files.append(("tecnico/" if dest_dir == TECNICO else "") + os.path.basename(path))
+        seen_uid.add(uid)
+    m.logout()
+    state["uids"] = sorted(set(state.get("uids", [])) | seen_uid)
+    json.dump(state, open(STATE, "w"))
+    summary = f"mensagens_para_{TARGET}={len(ids)} pdf_novos={len(new_files)} ja_existentes={skipped}"
+    print(summary)
+    for n in new_files:
+        print("novo:", n)
+    if new_files:
+        tg_send("📥 Ingestão caixa-projetos@example.invalid: " + str(len(new_files)) + " PDF(s) novo(s) em inbox/:\n" + "\n".join(new_files))
+
+if __name__ == "__main__":
+    sys.exit(main())

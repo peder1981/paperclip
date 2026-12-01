@@ -1,0 +1,8 @@
+[Unit]
+Description=Ingestao de PDFs de caixa-projetos@example.invalid (IMAP Proton Bridge, somente leitura)
+After=protonmail-bridge.service
+Wants=protonmail-bridge.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/bin/mail-ingest-projetos
