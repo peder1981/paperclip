@@ -39,6 +39,9 @@ def vigia():
       where i.company_id = '{C}' and i.status in ('todo','in_progress') and a.status <> 'paused'
         and i.updated_at < now() - interval '30 min'
         and not exists (select 1 from issue_comments c where c.issue_id = i.id and c.created_at > now() - interval '30 min')
+        -- última palavra é do próprio dono: ele já respondeu e espera o board; acordar de novo só gasta cota
+        and coalesce((select c.author_agent_id from issue_comments c where c.issue_id = i.id
+                      order by c.created_at desc limit 1) <> a.id, true)
         and not exists (select 1 from heartbeat_runs r where r.agent_id = a.id
                         and (r.status in ('queued','running') or r.created_at > now() - interval '30 min'))
       order by i.updated_at""")
