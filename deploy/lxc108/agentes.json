@@ -64,7 +64,7 @@
     "heartbeat": {
       "enabled": true,
       "intervalSec": 900,
-      "maxConcurrentRuns": 4
+      "maxConcurrentRuns": 1
     }
   }
 ]

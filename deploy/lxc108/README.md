@@ -13,7 +13,7 @@ em ciclo contínuo. A árvore espelha os caminhos absolutos no container
 | `paperclip-supervisor.sh` | supervisão geral, avisos via `paperclip-notify` | `*/10` |
 | `paperclip-routine-dedupe.sh`, `paperclip-bridge-guard.sh`, `guardian-watch`, `imap-watchdog.sh` | deduplicação de rotinas, ponte Telegram, guardião, IMAP | ver `crontab-root.txt` |
 | `paperclip.service.d/10-resilience.conf` | `Restart=always`, sem limite de reinícios, depois do PostgreSQL | systemd |
-| `var/lib/paperclip/mail-digest/jmp30_fetch.py` | resumo dos e-mails da caixa de projetos para o CTO | rodado só pela rotina do Paperclip (`0 */2`), não pelo cron |
+| `var/lib/paperclip/mail-digest/jmp30_fetch.py` | resumo dos e-mails da caixa de projetos para o CTO | rodado só pela rotina do Paperclip (`0 */2`); a linha do crontab do usuário paperclip foi removida em 02/12/2026 |
 
 ## Envio de entregas (uma única vez por issue)
 

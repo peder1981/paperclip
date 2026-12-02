@@ -1,3 +1,1 @@
-# JMP-46: resumo horário e-mails caixa-projetos para CTO
-0 */2 * * * MAIL_IMAP_USER=operador@example.invalid python3 /var/lib/paperclip/mail-digest/jmp30_fetch.py >> /var/lib/paperclip/mail-digest/cron.log 2>&1
 */30 * * * * sh /var/lib/paperclip/tecnico/JMP-261/monitor/monitor-lxc109.sh >> /var/lib/paperclip/tecnico/JMP-261/monitor/monitor.log 2>&1 # JMP-261: monitor LXC109 (disco, /tmp e trace psqlodbc)
