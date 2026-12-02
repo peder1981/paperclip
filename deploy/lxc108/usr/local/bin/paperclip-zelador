@@ -6,7 +6,7 @@ pode ser script agendado não gasta token).
             parada há 30 min; dono desligado (terminated) -> issue vai para o CTO.
   higiene   substitui a rotina "Higiene diaria de status de projetos" do CTO: projeto com
             todas as issues done/cancelled (e ao menos uma done) vira completed.
-  faxina    remove worktree git limpo de issue done/cancelled há mais de 1 dia
+  faxina    remove worktree git limpo de issue done/cancelled há mais de 1 dia (worktrees/, workspaces/*/jmp*, /tmp/jmp*)
             (a branch fica; só some a cópia de trabalho de ~3 GB).
 """
 import glob, json, os, re, subprocess, sys, urllib.request, urllib.error
@@ -68,7 +68,9 @@ def higiene():
 def faxina():
     fechados = {r[0] for r in q(f"select identifier from issues where company_id = '{C}' "
                                 "and status in ('done','cancelled') and coalesce(completed_at, updated_at) < now() - interval '1 day'")}
-    for w in glob.glob("/var/lib/paperclip/worktrees/*"):
+    # worktrees de issue também nascem no workspace do agente e em /tmp (harness), não só em worktrees/
+    for w in (glob.glob("/var/lib/paperclip/worktrees/*") + glob.glob("/var/lib/paperclip/instances/default/workspaces/*/jmp*")
+              + glob.glob("/tmp/jmp*")):
         m = re.search(r"(\d+)", os.path.basename(w))
         if not (m and os.path.isfile(w + "/.git") and f"JMP-{m.group(1)}" in fechados):
             continue  # só worktree (não clone) de issue fechada
