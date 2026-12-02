@@ -27,7 +27,7 @@ for s in ("paperclip","ollama-tunnel","protonmail-bridge"):
         sh(f"systemctl restart {s}")
         A.append(f"SERVICE {s} reiniciado")
 try:
-    urllib.request.urlopen(urllib.request.Request(D1,data=json.dumps({"text":"t","question":"ok?"}).encode(),headers={"Content-Type":"application/json"}),timeout=10)
+    urllib.request.urlopen(urllib.request.Request(D1,data=json.dumps({"text":"t","question":"ok?"}).encode(),headers={"Content-Type":"application/json"}),timeout=60)
 except Exception:
     A.append("D1-decide endpoint fora — verificar host 192.168.2.194:11435")
 # 2. AGENTES: terminado/error com issues abertas -> alerta

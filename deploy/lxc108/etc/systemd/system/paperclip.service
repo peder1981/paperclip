@@ -1,0 +1,16 @@
+[Unit]
+Description=Paperclip control plane
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=paperclip
+Group=paperclip
+WorkingDirectory=/opt/paperclip-published/lib/node_modules/paperclipai/node_modules/@paperclipai/server
+EnvironmentFile=/etc/paperclip.env
+ExecStart=/usr/local/bin/node dist/index.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

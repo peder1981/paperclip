@@ -1,0 +1,52 @@
+#!/bin/bash
+# d1-ask: verificador de decisao para os agentes Paperclip.
+# Uso:  d1-ask "<caminho-arquivo-ou-texto>" "<pergunta>"
+# Primario: d1-omni:600m-bf16 via POST /v1/systemone (endpoint de decisao do fork;
+# modelos d1 NAO suportam /api/generate nem /api/chat — capability 'decision').
+# Fallback: lfm3-omni:2b-bf16 via /api/generate com prompt verificador.
+# Saida: "yes NN%" / "no NN%" ou TIMEOUT (agente decide pelas EMENDAS — nunca espera).
+set -u
+SRC="${1:-}"; ASK="${2:-}"
+[ -n "$SRC" ] && [ -n "$ASK" ] || { echo "uso: d1-ask <arquivo|texto> <pergunta>" >&2; exit 2; }
+TXT="$SRC"
+[ -f "$SRC" ] && TXT=$(head -c 60000 "$SRC")
+python3 - "$TXT" "$ASK" <<'PY'
+import json, sys, urllib.request
+txt, ask = sys.argv[1], sys.argv[2]
+
+def decision(model, text, question, timeout=75):
+    body = json.dumps({
+        "model": model,
+        "text": text[:8000],
+        "questions": {"q": {
+            "type": "choice",
+            "instructions": question,
+            "criteria": {
+                "yes": "a afirmacao da pergunta se confirma",
+                "no":  "a afirmacao da pergunta nao se confirma"
+            }}}}).encode()
+    r = urllib.request.urlopen("http://127.0.0.1:11434/v1/systemone",
+                               data=body, timeout=timeout)
+    a = json.loads(r.read())["answers"]["q"]
+    p = a.get("probabilities", {})
+    return f"{a['choice']} {int(round(100*p.get(a['choice'],0)))}%"
+
+def gen(model, prompt, timeout=75):
+    body = json.dumps({"model": model, "prompt": prompt, "stream": False,
+                       "options": {"temperature": 0}}).encode()
+    r = urllib.request.urlopen("http://127.0.0.1:11434/api/generate", data=body, timeout=timeout)
+    return json.loads(r.read()).get("response", "").strip()
+
+try:
+    print(decision("d1-omni:600m-bf16", txt, ask))
+    sys.exit(0)
+except Exception:
+    pass
+try:
+    prompt = ("Voce e um verificador de decisao. Responda APENAS na forma 'yes NN%' ou 'no NN%'.\n\n"
+              f"TEXTO:\n{txt[:8000]}\n\nPERGUNTA: {ask}")
+    print(gen("lfm3-omni:2b-bf16", prompt)[:200])
+except Exception as e:
+    print(f"TIMEOUT: verificador indisponivel ({type(e).__name__}) — decida pelas EMENDAS (opcao mais segura e reversivel) e registre.")
+    sys.exit(1)
+PY

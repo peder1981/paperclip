@@ -1,0 +1,13 @@
+[Unit]
+Description=Cloudflare tunnel for Paperclip
+After=network-online.target paperclip.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/cloudflared-paperclip.env
+ExecStart=/usr/local/bin/cloudflared --no-autoupdate tunnel run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

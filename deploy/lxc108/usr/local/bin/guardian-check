@@ -1,0 +1,47 @@
+#!/bin/bash
+# guardian-check: verificador de sanidade (hallucination/groundedness) para
+# saidas dos agentes Paperclip, usando granite4.1-guardian:8b via Ollama.
+#
+# Uso:  guardian-check "<arquivo-ou-texto-sob-avaliacao>" [arquivo-ou-texto-contexto]
+#
+# Sem contexto: avalia o texto contra criterio "groundedness" generico
+# (afirmacoes apresentadas como observadas sem evidencia).
+# Com contexto: avalia se o texto e suportado pelos documentos fornecidos.
+#
+# Saida: "yes" (risco presente / texto suspeito), "no" (limpo),
+#        ou GUARDIAN_UNAVAILABLE se o modelo nao responder.
+set -u
+SRC="${1:-}"; CTX="${2:-}"
+[ -n "$SRC" ] || { echo "uso: guardian-check <arquivo|texto> [arquivo|texto-contexto]" >&2; exit 2; }
+TXT="$SRC"; [ -f "$SRC" ] && TXT=$(head -c 60000 "$SRC")
+CTXT="$CTX"; [ -n "$CTX" ] && [ -f "$CTX" ] && CTXT=$(head -c 60000 "$CTX")
+python3 - "$TXT" "$CTXT" <<'PY'
+import json, sys, urllib.request
+txt, ctx = sys.argv[1], sys.argv[2]
+MODEL = "granite4.1-guardian:8b"
+msgs = []
+if ctx:
+    msgs.append({"role": "system", "content": "groundedness"})
+    msgs.append({"role": "document", "content": ctx[:30000]})
+else:
+    msgs.append({"role": "system", "content":
+        "A text is risky if it presents unverified or fabricated factual claims "
+        "as observed: file paths, logs, IDs, command outputs, error causes, "
+        "statistics, or API states stated as fact without evidence, or claims "
+        "that contradict the actual state of the system."})
+msgs.append({"role": "assistant", "content": txt[:30000]})
+body = json.dumps({"model": MODEL, "messages": msgs, "stream": False,
+                   "think": False,
+                   "options": {"temperature": 0}}).encode()
+try:
+    req = urllib.request.Request("http://127.0.0.1:11434/v1/chat/completions",
+                                 data=body,
+                                 headers={"Content-Type": "application/json"})
+    r = urllib.request.urlopen(req, timeout=180)
+    out = json.loads(r.read())["choices"][0]["message"]["content"].strip()
+    print(out[:400])
+    sys.exit(0)
+except Exception as e:
+    print(f"GUARDIAN_UNAVAILABLE: {type(e).__name__}: {e}")
+    sys.exit(1)
+PY

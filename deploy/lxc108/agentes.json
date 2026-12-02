@@ -1,0 +1,70 @@
+[
+  {
+    "nome": "Analista Funcional Protheus",
+    "papel": "researcher",
+    "status": "idle",
+    "adapter": "opencode_local",
+    "modelo": "paperclip/agnes-2.5-flash",
+    "timeoutSec": null,
+    "heartbeat": {
+      "enabled": false,
+      "wakeOnDemand": true,
+      "maxConcurrentRuns": 1
+    }
+  },
+  {
+    "nome": "Chief Tecnology Officer",
+    "papel": "general",
+    "status": "idle",
+    "adapter": "claude_local",
+    "modelo": "claude-haiku-5-5",
+    "timeoutSec": 0,
+    "heartbeat": {
+      "maxConcurrentRuns": 1
+    }
+  },
+  {
+    "nome": "Desenvolvedor Protheus Sênior",
+    "papel": "engineer",
+    "status": "idle",
+    "adapter": "claude_local",
+    "modelo": "claude-sonnet-4-5",
+    "timeoutSec": null,
+    "heartbeat": {
+      "maxConcurrentRuns": 1
+    }
+  },
+  {
+    "nome": "Especialista em Integrações TOTVS",
+    "papel": "engineer",
+    "status": "idle",
+    "adapter": "claude_local",
+    "modelo": "claude-haiku-5-5",
+    "timeoutSec": 0,
+    "heartbeat": {
+      "maxConcurrentRuns": 1
+    }
+  },
+  {
+    "nome": "Secretina",
+    "papel": "general",
+    "status": "paused",
+    "adapter": "claude_local",
+    "modelo": "claude-haiku-5-5",
+    "timeoutSec": 0,
+    "heartbeat": null
+  },
+  {
+    "nome": "Sentinela Junior",
+    "papel": "general",
+    "status": "paused",
+    "adapter": "opencode_local",
+    "modelo": "paperclip/lfm3-omni:2b-bf16",
+    "timeoutSec": 900,
+    "heartbeat": {
+      "enabled": true,
+      "intervalSec": 900,
+      "maxConcurrentRuns": 4
+    }
+  }
+]

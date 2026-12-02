@@ -1,0 +1,5 @@
+[Unit]
+Description=Paperclip auto-fallback quota Claude->agnes
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/paperclip-autofallback

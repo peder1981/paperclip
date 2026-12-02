@@ -1,0 +1,5 @@
+[Unit]
+Description=Paperclip watchdog - agents never idle with pending work
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/paperclip-watchdog

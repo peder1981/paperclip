@@ -1,5 +1,5 @@
 [Unit]
-Description=Roda a ingestao de projetos_jm a cada 15 minutos
+Description=Roda a ingestao de caixa-projetos a cada 15 minutos
 
 [Timer]
 OnCalendar=*:05/15

@@ -1,0 +1,14 @@
+[Unit]
+Description=Loopback tunnel to homelab Ollama for Paperclip
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ollama-tunnel
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o UserKnownHostsFile=/var/lib/ollama-tunnel/.ssh/known_hosts -o IdentitiesOnly=yes -i /var/lib/ollama-tunnel/.ssh/id_ed25519 -L 127.0.0.1:11434:127.0.0.1:11434 root@192.168.2.194
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

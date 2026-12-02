@@ -1,0 +1,12 @@
+[Unit]
+Description=Socat forward 127.0.0.1:11434 -> Ollama homelab (192.168.2.194)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/socat TCP-LISTEN:11434,fork,bind=127.0.0.1,reuseaddr TCP:192.168.2.194:11434
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

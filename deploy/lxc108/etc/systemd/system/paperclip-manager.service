@@ -1,0 +1,6 @@
+[Unit]
+Description=Paperclip deterministic manager
+[Service]
+Type=oneshot
+Environment=DRY=0
+ExecStart=/usr/local/bin/paperclip-manager

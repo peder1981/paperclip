@@ -1,0 +1,18 @@
+[Unit]
+Description=Paperclip -> Telegram bridge (leitura do Paperclip, envio ao operador)
+After=network-online.target paperclip.service postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=paperclip
+Group=paperclip
+WorkingDirectory=/var/lib/paperclip/tools/telegram-bridge
+ExecStart=/usr/bin/python3 -I /var/lib/paperclip/tools/telegram-bridge/bridge.py
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

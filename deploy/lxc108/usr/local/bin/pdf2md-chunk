@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""pdf2md-chunk: converte PDF em Markdown dividido em blocos com limite de tokens.
+
+Uso: pdf2md-chunk <arquivo.pdf> [pasta_saida] [max_tokens=1200]
+Saida: <pasta>/index.md (sumario) e <pasta>/chunk-NNN.md (blocos em ordem de leitura).
+Texto selecionavel: pdftotext. Paginas sem texto (escaneadas): OCR com tesseract (por+eng).
+Processamento 100% local. Estimativa de tokens: ~4 caracteres por token.
+"""
+import hashlib, os, re, shutil, subprocess, sys, tempfile
+
+MIN_PAGE_CHARS = 30
+
+def est_tokens(text):
+    return max(1, len(text) // 4)
+
+def page_count(path):
+    out = subprocess.run(["pdfinfo", path], capture_output=True, text=True).stdout
+    m = re.search(r"^Pages:\s+(\d+)", out, re.M)
+    return int(m.group(1)) if m else 0
+
+def text_of_page(path, n):
+    return subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", "-f", str(n), "-l", str(n), path, "-"],
+                          capture_output=True, text=True).stdout
+
+def ocr_page(path, n):
+    if not shutil.which("tesseract") or not shutil.which("pdftoppm"):
+        return ""
+    with tempfile.TemporaryDirectory() as td:
+        base = os.path.join(td, "p")
+        subprocess.run(["pdftoppm", "-r", "250", "-gray", "-png", "-f", str(n), "-l", str(n), path, base],
+                       capture_output=True)
+        imgs = sorted(f for f in os.listdir(td) if f.endswith(".png"))
+        if not imgs:
+            return ""
+        r = subprocess.run(["tesseract", os.path.join(td, imgs[0]), "stdout", "-l", "por+eng", "--psm", "3"],
+                           capture_output=True, text=True)
+        return r.stdout
+
+def clean(text):
+    text = text.replace("\r", "")
+    text = re.sub(r"-\n(?=[a-zà-ú])", "", text)
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+def pages_text(path):
+    n_pages = page_count(path)
+    out, ocr_used = [], 0
+    for n in range(1, n_pages + 1):
+        t = text_of_page(path, n)
+        if os.environ.get("FORCE_OCR") == "1":
+            o = ocr_page(path, n)
+            if o.strip():
+                t = o; ocr_used += 1
+        elif len(t.strip()) < MIN_PAGE_CHARS:
+            o = ocr_page(path, n)
+            if len(o.strip()) > len(t.strip()):
+                t = o; ocr_used += 1
+        out.append((n, clean(t)))
+    return out, ocr_used
+
+def to_blocks(pages):
+    return [f"## Página {n}\n\n{body}" for n, body in pages if body]
+
+def pack(blocks, max_tokens):
+    chunks, cur, cur_t = [], [], 0
+    for b in blocks:
+        for para in b.split("\n\n"):
+            pt = est_tokens(para)
+            if pt > max_tokens:
+                for line in para.split("\n"):
+                    lt = est_tokens(line)
+                    if cur_t + lt > max_tokens and cur:
+                        chunks.append("\n\n".join(cur)); cur, cur_t = [], 0
+                    cur.append(line); cur_t += lt
+                continue
+            if cur_t + pt > max_tokens and cur:
+                chunks.append("\n\n".join(cur)); cur, cur_t = [], 0
+            cur.append(para); cur_t += pt
+    if cur:
+        chunks.append("\n\n".join(cur))
+    return chunks
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__); sys.exit(1)
+    pdf = sys.argv[1]
+    outdir = sys.argv[2] if len(sys.argv) > 2 else os.path.splitext(os.path.basename(pdf))[0] + "-md"
+    max_tokens = int(sys.argv[3]) if len(sys.argv) > 3 else 1200
+    os.makedirs(outdir, exist_ok=True)
+    pages, ocr_used = pages_text(pdf)
+    chunks = pack(to_blocks(pages), max_tokens)
+    sha = hashlib.sha256(open(pdf, "rb").read()).hexdigest()
+    rows = []
+    for n, c in enumerate(chunks, start=1):
+        name = f"chunk-{n:03d}.md"
+        with open(os.path.join(outdir, name), "w", encoding="utf-8") as f:
+            f.write(f"<!-- origem: {os.path.basename(pdf)} | bloco {n}/{len(chunks)} -->\n\n{c}\n")
+        rows.append(f"- [{name}]({name}) — ~{est_tokens(c)} tokens")
+    total = sum(est_tokens(c) for c in chunks)
+    with open(os.path.join(outdir, "index.md"), "w", encoding="utf-8") as f:
+        f.write(f"# Índice: {os.path.basename(pdf)}\n\n"
+                f"- SHA-256 da origem: `{sha}`\n- Páginas: {len(pages)} (OCR em {ocr_used})\n"
+                f"- Blocos: {len(chunks)} (limite {max_tokens} tokens cada)\n"
+                f"- Tokens estimados no total: ~{total}\n\n"
+                "Leia os blocos em ordem (chunk-001 ... ), resumindo cada um antes de seguir.\n\n"
+                + "\n".join(rows) + "\n")
+    print(f"OK blocos={len(chunks)} paginas={len(pages)} ocr={ocr_used} tokens~{total} saida={outdir}")
+
+if __name__ == "__main__":
+    main()

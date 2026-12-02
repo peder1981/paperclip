@@ -1,0 +1,14 @@
+[Unit]
+Description=Proton Mail Bridge (IMAP/SMTP local for agents)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=/root
+ExecStart=/usr/bin/protonmail-bridge --noninteractive
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

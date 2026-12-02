@@ -113,11 +113,30 @@ As instruções dos agentes (`AGENTS.md`) trazem a mesma regra, com o comando de
   12/11, no CTO, na Sentinela e no Dev Sênior; foram marcados depois de conferido que os processos
   não existiam mais.
 
+Também espelhados: as units systemd (`paperclip`, `paperclip-{manager,watchdog,autofallback}` com timers,
+`paperclip-telegram`, `cloudflared-paperclip`, `protonmail-bridge`, `ollama-tunnel`, `socat-ollama`), os scripts
+`d1-ask`, `guardian-check`, `jmp-process-inbox` e `pdf2md-chunk`, a config do opencode
+(`var/lib/paperclip/.config/opencode/opencode.json`, provedores e modelos), o crontab do usuário paperclip
+(`crontab-paperclip.txt`) e `agentes.json`, o modelo, adapter, timeout e heartbeat de cada agente ativo
+(referência: a fonte de verdade é o banco do Paperclip).
+
+## Sincronizar com a LXC 108
+
+```sh
+python3 deploy/lxc108/sincronizar.py   # no notebook, na raiz do repositório
+git diff deploy/lxc108                 # conferir antes do commit
+```
+
+O script puxa o estado em produção por SSH e o anonimiza com o mapa local
+`~/.config/paperclip/redacao-lxc108.json` (fora do repositório). Se sobrar um valor real ou uma `apiKey` literal,
+ele aborta sem gravar.
+
 ## Segredos
 
 Nenhum segredo está no repositório. A chave do board é lida em tempo de execução de
 `/etc/paperclip-telegram.env` (`PAPERCLIP_BOARD_API_KEY`, root 0600); credenciais
-IMAP vêm de `/etc/paperclip-mail.env`.
+IMAP vêm de `/etc/paperclip-mail.env`. No `opencode.json`, as chaves de API estão como `{env:AGNES_API_KEY}`
+e `{env:OLLAMA_API_KEY}`: ao reinstalar, defina essas variáveis no ambiente do serviço ou volte a colocar a chave no arquivo (0600).
 
 ## Placeholders
 
@@ -133,7 +152,8 @@ Endereços de e-mail reais foram trocados antes do commit. Ao reinstalar, substi
 cp -a usr etc var /            # como root na LXC 108, após trocar os placeholders
 chmod 700 /usr/local/bin/paperclip-{manager,verify,watchdog,deliver,autofallback,healthcheck,notify} \
           /usr/local/bin/opencode-memguard /usr/local/bin/paperclip-{delivery-gate,zelador} \
-          /usr/local/bin/{guardian-watch,revert-fallback}
+          /usr/local/bin/{guardian-watch,guardian-check,revert-fallback,d1-ask,jmp-process-inbox,pdf2md-chunk}
 crontab crontab-root.txt
+crontab -u paperclip crontab-paperclip.txt
 systemctl daemon-reload
 ```

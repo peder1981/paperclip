@@ -1,0 +1,354 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": [
+    "/opt/ponytail/.opencode/plugins/ponytail.mjs",
+    "/opt/superpowers/.opencode/plugins/superpowers.js"
+  ],
+  "model": "agnes/agnes-2.5-flash",
+  "provider": {
+    "ollama": {
+      "name": "Ernesto RAG (Mem0 + ChromaDB + Cache)",
+      "options": {
+        "baseURL": "http://192.168.2.194:11434/v1"
+      },
+      "models": {
+        "ernesto-granite41-rag:latest": {
+          "name": "Granite 4.1 8B RAG",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ernesto-ornith:latest": {
+          "name": "Ernesto Ornith 9B",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "granite4.1:3b": {
+          "name": "Granite 4.1 3B (rapido, local)",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "granite4.1:8b": {
+          "name": "Granite 4.1 8B (homelab local)",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ibm/granite4:small-h": {
+          "name": "Granite 4.0 H-Small 32B/9B Hybrid (complexos)",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "minicpm-4.6:1b": {
+          "name": "minicpm-4.6:1b",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "minicpm-v4.6:1b": {
+          "name": "minicpm-v4.6:1b",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "hf.co/mys/laya-gguf:Q8_0": {
+          "name": "hf.co/mys/laya-gguf:Q8_0",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "hf.co/fr0stbit3/laya-gguf:Q4_K_M": {
+          "name": "hf.co/fr0stbit3/laya-gguf:Q4_K_M",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ornith-uncensored:9b": {
+          "name": "ornith-uncensored:9b",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ornith-1.5:9b": {
+          "name": "ornith-1.5:9b",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ibm/granite-embedding:278m": {
+          "name": "ibm/granite-embedding:278m",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "lfm3-omni:2b": {
+          "name": "LFM3 Omni 2B (multimodal)",
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        }
+      }
+    },
+    "ollama-homelab": {
+      "name": "Ollama Homelab (localhost:11435, GPU direta no host)",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "name": "ollama-homelab",
+        "baseURL": "http://192.168.2.194:11434/v1"
+      },
+      "models": {
+        "granite4.1:3b": {
+          "name": "Granite 4.1 3B (homelab local)",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "minicpm-4.6:1b": {
+          "name": "minicpm-4.6:1b",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "granite4.1:8b": {
+          "name": "Granite 4.1 8B (homelab local)",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "minicpm-v4.6:1b": {
+          "name": "minicpm-v4.6:1b",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "hf.co/mys/laya-gguf:Q8_0": {
+          "name": "hf.co/mys/laya-gguf:Q8_0",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "hf.co/fr0stbit3/laya-gguf:Q4_K_M": {
+          "name": "hf.co/fr0stbit3/laya-gguf:Q4_K_M",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ornith-uncensored:9b": {
+          "name": "ornith-uncensored:9b",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ornith-1.5:9b": {
+          "name": "ornith-1.5:9b",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ibm/granite4:small-h": {
+          "name": "ibm/granite4:small-h",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ernesto-granite41-rag:latest": {
+          "name": "ernesto-granite41-rag:latest",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ernesto-ornith:latest": {
+          "name": "ernesto-ornith:latest",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "ibm/granite-embedding:278m": {
+          "name": "ibm/granite-embedding:278m",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "lfm3-omni:2b": {
+          "name": "LFM3 Omni 2B (multimodal)",
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        }
+      }
+    },
+    "agnes": {
+      "name": "Agnes AI (apihub.agnes-ai.com)",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://apihub.agnes-ai.com/v1",
+        "apiKey": "{env:AGNES_API_KEY}"
+      },
+      "models": {
+        "agnes-2.5-flash": {
+          "name": "Agnes 2.5 Flash (512K ctx, agente/codigo/ferramentas)"
+        }
+      }
+    },
+    "ollama-cloud": {
+      "name": "Ollama Cloud (uso excepcional, sem historico)",
+      "options": {
+        "baseURL": "https://api.ollama.com/v1",
+        "apiKey": "{env:OLLAMA_API_KEY}"
+      },
+      "models": {
+        "deepseek-v4-pro:0813": {
+          "name": "DeepSeek V4 Pro (671B)"
+        },
+        "deepseek-v4-flash:0731": {
+          "name": "DeepSeek V4 Flash"
+        },
+        "gemma4:31b": {
+          "name": "Gemma 4 31B"
+        },
+        "qwen3.5:397b": {
+          "name": "Qwen 3.5 397B"
+        },
+        "mistral-large-3:675b": {
+          "name": "Mistral Large 3 675B"
+        },
+        "gpt-oss:120b": {
+          "name": "GPT OSS 120B"
+        },
+        "nemotron-3-super": {
+          "name": "Nemotron 3 Super"
+        },
+        "glm-5.2": {
+          "name": "GLM 5.2"
+        },
+        "kimi-k3": {
+          "name": "Kimi K3"
+        },
+        "minimax-m3": {
+          "name": "MiniMax M3"
+        }
+      }
+    }
+  },
+  "mcp": {
+    "ernesto-rag": {
+      "type": "remote",
+      "url": "http://ernesto.local:9083/sse",
+      "enabled": false
+    },
+    "tdn-protheus-mcp": {
+      "type": "local",
+      "command": [
+        "/var/lib/paperclip/tools/tdn-mcp-venv/bin/tdn-protheus-mcp",
+        "serve",
+        "--config",
+        "/var/lib/paperclip/.config/tdn-protheus-mcp/tdn-protheus-mcp.config.json",
+        "--transport",
+        "stdio"
+      ],
+      "enabled": true
+    }
+  },
+  "defaultProvider": "agnes"
+}

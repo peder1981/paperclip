@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Processa PDFs de /var/lib/paperclip/inbox: converte em blocos, resume cada bloco e gera resumo final.
+Uso: jmp-process-inbox [--model MODELO] [--provider local|agnes]
+Padrao: modelo local minicpm-4.6:1b via Ollama (tunel 127.0.0.1:11434). Agnes usa AGNES_API_KEY de /etc/paperclip.env.
+"""
+import argparse, hashlib, json, os, re, subprocess, sys, time, urllib.request, urllib.error
+
+INBOX = "/var/lib/paperclip/inbox"
+DONE = os.path.join(INBOX, ".processed")
+SUMMARIES = "/var/lib/paperclip/summaries"
+MDDIR = "/var/lib/paperclip/pdf-md"
+OLLAMA = "http://127.0.0.1:11434/api/generate"
+AGNES = "https://apihub.agnes-ai.com/v1/chat/completions"
+
+def env_value(name):
+    for line in open("/etc/paperclip.env", encoding="utf-8"):
+        if line.startswith(name + "="):
+            return line.split("=", 1)[1].strip().strip('"').strip("'")
+    return None
+
+def ask_local(model, prompt):
+    body = json.dumps({"model": model, "prompt": prompt, "stream": False, "think": False,
+                       "options": {"num_ctx": 8192, "num_predict": 400, "temperature": 0.2}}).encode()
+    req = urllib.request.Request(OLLAMA, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=900) as r:
+        return json.load(r).get("response", "").strip()
+
+def ask_agnes(model, prompt):
+    for attempt in range(8):
+        try:
+            time.sleep(4)
+            return _ask_agnes(model, prompt)
+        except urllib.error.HTTPError as e:
+            if e.code != 429:
+                raise
+            wait = 30 * (attempt + 1)
+            print("AVISO 429: aguardando", wait, "s", flush=True)
+            time.sleep(wait)
+    raise RuntimeError("limite de requisicoes do Agnes excedido apos varias tentativas")
+
+def _ask_agnes(model, prompt):
+    key = env_value("AGNES_API_KEY")
+    body = json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 1500}).encode()
+    req = urllib.request.Request(AGNES, data=body, headers={"Authorization": "Bearer " + key,
+        "Content-Type": "application/json", "User-Agent": "Mozilla/5.0 curl/8.5"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        txt = (json.load(r)["choices"][0]["message"].get("content") or "").strip()
+    if not txt:
+        raise RuntimeError("Agnes devolveu resposta vazia")
+    return txt
+
+def convert(pdf, outdir):
+    subprocess.run(["/usr/local/bin/pdf2md-chunk", pdf, outdir, "1200"], check=True, capture_output=True)
+    return sorted(f for f in os.listdir(outdir) if f.startswith("chunk-") and f.endswith(".md"))
+
+def process(pdf, ask, label):
+    name = os.path.splitext(os.path.basename(pdf))[0]
+    outdir = os.path.join(MDDIR, name)
+    chunks = convert(pdf, outdir)
+    partial = []
+    for c in chunks:
+        text = open(os.path.join(outdir, c), encoding="utf-8").read()
+        p = ("Resuma em no maximo 6 topicos curtos, em portugues, apenas o conteudo deste trecho. "
+             "Nao invente informacoes.\n\nTRECHO:\n" + text)
+        partial.append(ask(p))
+    final_prompt = ("Com base nestes resumos parciais, escreva um resumo executivo em portugues de no maximo "
+                    "100 palavras, em topicos, para o CTO. Nao invente informacoes.\n\n" + "\n\n".join(partial))
+    final = ask(final_prompt)
+    os.makedirs(SUMMARIES, exist_ok=True)
+    out = os.path.join(SUMMARIES, name + ".md")
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(f"# Resumo: {os.path.basename(pdf)}\n\n*Gerado por: {label}. Blocos: {len(chunks)}.*\n\n{final}\n")
+    return out
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="agnes-2.5-flash")
+    ap.add_argument("--provider", default="agnes", choices=["local", "agnes"])
+    a = ap.parse_args()
+    os.makedirs(DONE, exist_ok=True)
+    if a.provider == "local":
+        ask = lambda p: ask_local(a.model, p); label = f"modelo local {a.model}"
+    else:
+        ask = lambda p: ask_agnes(a.model, p); label = f"Agnes {a.model}"
+    # Material tecnico: apenas conversao em Markdown (sem resumo, sem Agnes)
+    TEC = os.path.join(INBOX, "tecnico"); TEC_OUT = "/var/lib/paperclip/tecnico"
+    CONV = os.path.join(TEC, ".converted"); os.makedirs(CONV, exist_ok=True); os.makedirs(TEC_OUT, exist_ok=True)
+    for f in sorted(os.listdir(TEC)):
+        if not f.lower().endswith(".pdf"):
+            continue
+        pdf = os.path.join(TEC, f)
+        sha = hashlib.sha256(open(pdf, "rb").read()).hexdigest()
+        if os.path.exists(os.path.join(CONV, sha)):
+            continue
+        name = os.path.splitext(f)[0]
+        subprocess.run(["/usr/local/bin/pdf2md-chunk", pdf, os.path.join(TEC_OUT, name), "1200"], check=True, capture_output=True)
+        open(os.path.join(CONV, sha), "w").write(os.path.join(TEC_OUT, name))
+        print("TECNICO_CONVERTIDO", os.path.join(TEC_OUT, name), flush=True)
+    pdfs = [os.path.join(INBOX, f) for f in sorted(os.listdir(INBOX)) if f.lower().endswith(".pdf")]
+    done = 0
+    for pdf in pdfs:
+        sha = hashlib.sha256(open(pdf, "rb").read()).hexdigest()
+        marker = os.path.join(DONE, sha)
+        if os.path.exists(marker):
+            continue
+        try:
+            out = process(pdf, ask, label)
+        except Exception as e:
+            print("FALHA", os.path.basename(pdf), type(e).__name__, str(e)[:200], flush=True)
+            continue
+        open(marker, "w").write(out)
+        print("RESUMO", out, flush=True); done += 1
+    print(f"CONCLUIDO novos={done} total_pdfs={len(pdfs)}")
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        print("ERRO", type(e).__name__, str(e)[:300]); sys.exit(1)
