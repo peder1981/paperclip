@@ -9,7 +9,7 @@
     "ollama": {
       "name": "Ernesto RAG (Mem0 + ChromaDB + Cache)",
       "options": {
-        "baseURL": "http://192.168.2.194:11434/v1"
+        "baseURL": "http://127.0.0.1:11434/v1"
       },
       "models": {
         "ernesto-granite41-rag:latest": {
@@ -138,6 +138,56 @@
             "context": 32768,
             "output": 8192
           }
+        },
+        "granite4.2:8b": {
+          "name": "Granite 4.2 8B (homelab)",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "granite4.2-8b-32k:latest": {
+          "name": "Granite 4.2 8B 32k ctx",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "qwen3-4b-32k:latest": {
+          "name": "Qwen3 4B 32k ctx",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "granite4.1-3b-32k:latest": {
+          "name": "Granite 4.1 3B 32k ctx",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "lfm3-omni-2b-32k:latest": {
+          "name": "LFM3 Omni 2B 32k ctx",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
         }
       }
     },
@@ -146,7 +196,7 @@
       "npm": "@ai-sdk/openai-compatible",
       "options": {
         "name": "ollama-homelab",
-        "baseURL": "http://192.168.2.194:11434/v1"
+        "baseURL": "http://127.0.0.1:11434/v1"
       },
       "models": {
         "granite4.1:3b": {
@@ -271,6 +321,56 @@
         },
         "lfm3-omni:2b": {
           "name": "LFM3 Omni 2B (multimodal)",
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "granite4.2:8b": {
+          "name": "Granite 4.2 8B (homelab)",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "granite4.2-8b-32k:latest": {
+          "name": "Granite 4.2 8B 32k ctx",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "qwen3-4b-32k:latest": {
+          "name": "Qwen3 4B 32k ctx",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "granite4.1-3b-32k:latest": {
+          "name": "Granite 4.1 3B 32k ctx",
+          "options": {
+            "num_ctx": 32768
+          },
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        },
+        "lfm3-omni-2b-32k:latest": {
+          "name": "LFM3 Omni 2B 32k ctx",
+          "options": {
+            "num_ctx": 32768
+          },
           "limit": {
             "context": 32768,
             "output": 8192

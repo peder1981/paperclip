@@ -2,9 +2,9 @@
   {
     "nome": "Analista Funcional Protheus",
     "papel": "researcher",
-    "status": "idle",
+    "status": "running",
     "adapter": "opencode_local",
-    "modelo": "paperclip/agnes-2.5-flash",
+    "modelo": "agnes/agnes-2.5-flash",
     "timeoutSec": null,
     "heartbeat": {
       "enabled": false,
@@ -13,14 +13,16 @@
     }
   },
   {
-    "nome": "Chief Tecnology Officer",
+    "nome": "Chief Technology Officer",
     "papel": "general",
     "status": "idle",
-    "adapter": "claude_local",
-    "modelo": "claude-haiku-5-5",
-    "timeoutSec": 0,
+    "adapter": "process",
+    "modelo": null,
+    "timeoutSec": 900,
     "heartbeat": {
-      "maxConcurrentRuns": 1
+      "enabled": false,
+      "intervalSec": 300,
+      "maxConcurrentRuns": 4
     }
   },
   {
@@ -28,7 +30,7 @@
     "papel": "engineer",
     "status": "idle",
     "adapter": "claude_local",
-    "modelo": "claude-sonnet-4-5",
+    "modelo": "sonnet",
     "timeoutSec": null,
     "heartbeat": {
       "maxConcurrentRuns": 1

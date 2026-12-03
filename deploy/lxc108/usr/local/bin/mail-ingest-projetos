@@ -51,6 +51,14 @@ def safe_name(name):
     return base
 
 
+import sys as _sys
+_sys.path.insert(0, "/var/lib/paperclip/scripts")
+try:
+    from triage import classify, AGENTES
+except Exception:
+    classify = None
+    AGENTES = {}
+
 API = "http://127.0.0.1:3100/api"
 COMPANY = "c9a85ff4-4643-4105-a6e5-0c6e54e3aea8"
 TRIAGE_AGENT = "6a50f8c5-8e0b-4dfb-9488-95490d69fe78"  # CTO direto: triagem de e-mail e script, sem intermediario
@@ -81,7 +89,20 @@ def issue_create(subj, sender, uid, body):
             f"3. Corpo vazio/sem escopo: pesquise o board pelo assunto; sem correspondencia = decida a opcao mais segura (ex.: registrar pendencia de conteudo e fechar, ou criar issue de esclarecimento ao remetente SEM enviar e-mail sem autorizacao) - nunca termine so para aguardar decisao.\n"
             f"4. Demanda real e nova: crie o projeto e delegue por especialidade. Solicitante (recebe a entrega junto com o operador): {sender}\n"
             f"5. Nunca termine em espera sem caminho de retomada (LEI DA ESPERA ATIVA + EMENDAS).")
-    payload = {"title": f"[MAIL] {subj[:80]}", "description": desc, "assigneeAgentId": TRIAGE_AGENT}
+    agente_id = "fcaff867-dcf0-455b-b065-ab75297521d5"  # CTO-Automacao (fallback seguro)
+    if classify:
+        try:
+            tri = classify(sender, subj, body)
+            print("triage", tri.get("tipo"), tri.get("agente"), tri.get("urgencia"), tri.get("_model"), "t%s" % tri.get("_attempt"))
+            if tri["tipo"] in ("spam", "aviso_automatico"):
+                print("triage_skip sem issue:", tri["tipo"]); return
+            agente_id = AGENTES.get(tri["agente"], agente_id)
+            desc = desc.replace("INSTRUCAO (triagem - EMENDAS 1 e 2 aplicaveis):",
+                "Triagem automatica (double-harness %s): tipo=%s urgencia=%s projeto=%s | Resumo: %s\n\nINSTRUCAO:" % (
+                tri.get("_model"), tri["tipo"], tri["urgencia"], tri["projeto"], tri["resumo"]))
+        except Exception as e:
+            print("triage_error", type(e).__name__, str(e)[:100])
+    payload = {"title": f"[MAIL] {subj[:80]}", "description": desc, "assigneeAgentId": agente_id}
     try:
         req = urllib.request.Request(f"{API}/companies/{COMPANY}/issues",
             data=json.dumps(payload).encode(), method="POST",

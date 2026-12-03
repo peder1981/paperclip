@@ -28,6 +28,7 @@ ARQUIVOS = ("usr/local/bin/d1-ask usr/local/bin/guardian-check usr/local/bin/gua
             "etc/systemd/system/protonmail-bridge.service.d etc/systemd/system/socat-ollama.service "
             "var/lib/paperclip/.config/opencode/package.json var/lib/paperclip/.config/opencode/opencode.json "
             "var/lib/paperclip/mail-digest/jmp30_fetch.py var/lib/paperclip/tools/telegram-bridge/bridge.py "
+            "var/lib/paperclip/scripts/*.py var/lib/paperclip/scripts/*.sh "
             "tmp/crontab-root.txt tmp/crontab-paperclip.txt")
 RENOMEAR = {"tmp/crontab-root.txt": "crontab-root.txt", "tmp/crontab-paperclip.txt": "crontab-paperclip.txt"}
 AGENTES_SQL = (
