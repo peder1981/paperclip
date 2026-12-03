@@ -11,7 +11,7 @@ em ciclo contínuo. A árvore espelha os caminhos absolutos no container
 | `paperclip-manager` | desbloqueio validado pelo d1 (com motivo do último comentário), órfãs a cada 72h | `7,22,37,52` |
 | `paperclip-deliver` | entrega de resultados | `3,18,33,48` |
 | `paperclip-supervisor.sh` | supervisão geral, avisos via `paperclip-notify` | `*/10` |
-| `paperclip-routine-dedupe.sh`, `paperclip-bridge-guard.sh`, `guardian-watch`, `imap-watchdog.sh` | deduplicação de rotinas, ponte Telegram, guardião, IMAP | ver `crontab-root.txt` |
+| `paperclip-routine-dedupe.sh`, `paperclip-bridge-guard.sh`, `imap-watchdog.sh` | deduplicação de rotinas, ponte Telegram, IMAP | ver `crontab-root.txt` |
 | `paperclip.service.d/10-resilience.conf` | `Restart=always`, sem limite de reinícios, depois do PostgreSQL | systemd |
 | `var/lib/paperclip/mail-digest/jmp30_fetch.py` | resumo dos e-mails da caixa de projetos para o CTO | rodado só pela rotina do Paperclip (`0 */2`); a linha do crontab do usuário paperclip foi removida em 02/12/2026 |
 
@@ -115,7 +115,7 @@ As instruções dos agentes (`AGENTS.md`) trazem a mesma regra, com o comando de
 
 Também espelhados: as units systemd (`paperclip`, `paperclip-{manager,watchdog,autofallback}` com timers,
 `paperclip-telegram`, `cloudflared-paperclip`, `protonmail-bridge`, `ollama-tunnel`, `socat-ollama`), os scripts
-`d1-ask`, `guardian-check`, `jmp-process-inbox` e `pdf2md-chunk`, a config do opencode
+`d1-ask`, `jmp-process-inbox` e `pdf2md-chunk`, a config do opencode
 (`var/lib/paperclip/.config/opencode/opencode.json`, provedores e modelos), o crontab do usuário paperclip
 (`crontab-paperclip.txt`) e `agentes.json`, o modelo, adapter, timeout e heartbeat de cada agente ativo
 (referência: a fonte de verdade é o banco do Paperclip).
@@ -152,8 +152,47 @@ Endereços de e-mail reais foram trocados antes do commit. Ao reinstalar, substi
 cp -a usr etc var /            # como root na LXC 108, após trocar os placeholders
 chmod 700 /usr/local/bin/paperclip-{manager,verify,watchdog,deliver,autofallback,healthcheck,notify} \
           /usr/local/bin/opencode-memguard /usr/local/bin/paperclip-{delivery-gate,zelador} \
-          /usr/local/bin/{guardian-watch,guardian-check,revert-fallback,d1-ask,jmp-process-inbox,pdf2md-chunk}
+          /usr/local/bin/{revert-fallback,d1-ask,jmp-process-inbox,pdf2md-chunk}
 crontab crontab-root.txt
 crontab -u paperclip crontab-paperclip.txt
 systemctl daemon-reload
 ```
+
+## Organização ponytail (03/12/2026) — quem faz o quê, sem sobreposição
+
+Regra da casa: **script determinístico para o que é mecânico, LLM frontier só para julgamento
+aberto, modelo local só em harness validado (single-shot estruturado)**. Nada de LLM grande
+fazendo polling, resumindo para outro LLM ou vigiando relógio.
+
+### Agentes (6 vivos)
+
+| Agente | Implementação | Quando roda |
+|---|---|---|
+| Chief Technology Officer | `var/lib/paperclip/scripts/cto-agent.py` (process adapter, zero LLM frontier) — roteia via d1:3b single-shot | sob demanda (assignment/menção) |
+| Desenvolvedor Protheus Sênior | claude `sonnet` | trabalho de desenvolvimento |
+| Especialista em Integrações | claude `haiku` | iPaaS/EDI/layouts |
+| Analista Funcional | `agnes/agnes-2.5-flash` | levantamento/especificação |
+| Secretina, Sentinela Junior | pausados | — |
+
+### Scripts de esteira (cron)
+
+- **Infra dura**: `paperclip-healthcheck` (restart se API morta/disco cheio), `paperclip-verify` (serviços systemd)
+- **Vida de agente**: `paperclip-zelador vigia` (reacorda parado 30min), `paperclip-supervisor.sh` (recovery/nudges), `paperclip-manager` (desbloqueio validado por d1)
+- **Entrega**: `paperclip-deliver` + `paperclip-delivery-gate` + `paperclip-send-mail` (ledger anti-duplicata)
+- **E-mail**: `mail-ingest-projetos` (timer) com triagem double-harness local (`scripts/triage.py`: lfm3-omni 2b -> validador determinístico -> fallback granite 8b; spam/aviso nem vira issue)
+
+### Mortos em 03/12 (desperdício comprovado — não recriar)
+
+- `guardian-watch`/`guardian-check`: varriam comentários com granite4.1-guardian:8b a cada 15min.
+  `flags.log` com ZERO flags na vida — 8b na iGPU disputando GPU com modelos de trabalho para produzir nada.
+  Arquivados em `/var/lib/paperclip/arquivo-morto/` (fora do sync de propósito).
+- cron do usuário paperclip (monitor JMP-261): ticket done, órfão.
+- CTO-LLM (agente): substituído pelo script determinístico — LLM de fronteira como roteador era
+  desperdício de tokens e fonte de teimosia.
+
+### Anti-padrões proibidos (aprendidos em 03/12)
+
+1. LLM em loop de polling esperando batch externo — usar watcher evento-driven (`scripts/watch-rdduprt.sh`)
+2. Modelo local <=2b em loop agentivo opencode (system prompt ~12k tokens inviabiliza na iGPU a ~20 t/s de prompt) — local só single-shot estruturado com validador
+3. Harness Protheus com `docker --rm` — apaga a evidência; log sempre em volume
+4. Rotina nova via LLM quando um script de 50 linhas resolve

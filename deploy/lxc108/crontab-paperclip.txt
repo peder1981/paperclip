@@ -1,1 +1,0 @@
-*/30 * * * * sh /var/lib/paperclip/tecnico/JMP-261/monitor/monitor-lxc109.sh >> /var/lib/paperclip/tecnico/JMP-261/monitor/monitor.log 2>&1 # JMP-261: monitor LXC109 (disco, /tmp e trace psqlodbc)

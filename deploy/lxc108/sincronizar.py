@@ -18,7 +18,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 PROXMOX = os.environ.get("PROXMOX", "root@192.168.1.14")
 REDACAO = os.path.expanduser(os.environ.get("REDACAO", "~/.config/paperclip/redacao-lxc108.json"))
 EMPRESA = "c9a85ff4-4643-4105-a6e5-0c6e54e3aea8"
-ARQUIVOS = ("usr/local/bin/d1-ask usr/local/bin/guardian-check usr/local/bin/guardian-watch usr/local/bin/imap-watchdog.sh "
+ARQUIVOS = ("usr/local/bin/d1-ask usr/local/bin/imap-watchdog.sh "
             "usr/local/bin/jmp-process-inbox usr/local/bin/mail-ingest-projetos usr/local/bin/opencode-memguard "
             "usr/local/bin/paperclip-* usr/local/bin/pdf2md-chunk usr/local/bin/revert-fallback "
             "etc/cron.d/opencode-memguard etc/cron.d/paperclip-* etc/paperclip-cadeias.json "

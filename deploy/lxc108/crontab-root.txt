@@ -6,4 +6,3 @@
 9,24,39,54 * * * * /usr/local/bin/paperclip-routine-dedupe.sh
 4,19,34,49 * * * * /usr/local/bin/paperclip-bridge-guard.sh
 30 */6 * * * systemctl restart protonmail-bridge.service
-*/15 * * * * /usr/local/bin/guardian-watch >> /var/lib/paperclip/guardian/watch.log 2>&1
