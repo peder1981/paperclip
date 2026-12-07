@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Ingestao de PDFs enviados a caixa-projetos@example.invalid (IMAP Proton Bridge, somente leitura)."""
 import imaplib, ssl, email, email.utils, hashlib, json, os, re, subprocess, sys, urllib.parse, urllib.request
+from datetime import datetime, timezone
 from email import policy
 
 MAILENV = "/etc/paperclip-mail.env"
@@ -49,6 +50,33 @@ def known_hashes():
 def safe_name(name):
     base = re.sub(r"[^A-Za-z0-9._ -]", "_", os.path.basename(name)).strip() or "anexo.bin"
     return base
+
+
+def parse_internaldate(value):
+    if not value:
+        return None
+    text = value.decode("ascii", "replace") if isinstance(value, bytes) else str(value)
+    for parser in (lambda s: datetime.strptime(s, "%d-%b-%Y %H:%M:%S %z"),
+                   email.utils.parsedate_to_datetime):
+        try:
+            return parser(text)
+        except Exception:
+            pass
+    return None
+
+
+def latest_mail_mtime():
+    latest = None
+    for name in os.listdir(INBOX):
+        if not (name.startswith("mail-") and name.endswith(".txt")):
+            continue
+        try:
+            mtime = datetime.fromtimestamp(os.path.getmtime(os.path.join(INBOX, name)), timezone.utc)
+        except OSError:
+            continue
+        if latest is None or mtime > latest:
+            latest = mtime
+    return latest
 
 
 import sys as _sys
@@ -116,7 +144,6 @@ def main():
     os.makedirs(INBOX, exist_ok=True)
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     state = json.load(open(STATE)) if os.path.exists(STATE) else {"uids": [], "hashes": []}
-    seen_uid = set(state["uids"])
     known = known_hashes() | set(state["hashes"])
     env = read_env(MAILENV)
     ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
@@ -124,20 +151,49 @@ def main():
     m.starttls(ssl_context=ctx)
     m.login(env["MAIL_IMAP_USER"], env["MAIL_IMAP_PASS"])
     m.select("Folders/caixa-projetos", readonly=True)
+    typ, uidvalidity_resp = m.response("UIDVALIDITY")
+    uidvalidity = "0"
+    if uidvalidity_resp:
+        match = re.search(rb"(\d+)", uidvalidity_resp[0] if isinstance(uidvalidity_resp[0], bytes) else str(uidvalidity_resp[0]).encode())
+        if match:
+            uidvalidity = match.group(1).decode()
+    prefix = f"{uidvalidity}:"
+    uidvalidity_changed = state.get("uidvalidity") != uidvalidity
+    last_run = None
+    if uidvalidity_changed:
+        if state.get("last_run"):
+            try:
+                last_run = datetime.fromisoformat(state["last_run"])
+            except Exception:
+                last_run = None
+        if last_run is None:
+            last_run = latest_mail_mtime() or datetime.now(timezone.utc)
+        seen_uid = set()
+    else:
+        seen_uid = {u for u in state.get("uids", []) if u.startswith(prefix)}
     typ, data = m.search(None, "TO", f'"{TARGET}"')
     ids = data[0].split()
     new_files, skipped = [], 0
     for mid in ids:
-        typ, uidresp = m.fetch(mid, "(UID)")
-        uid = re.search(rb"UID (\d+)", uidresp[0]).group(1).decode()
-        if uid in seen_uid:
+        typ, uidresp = m.fetch(mid, "(UID INTERNALDATE)")
+        uid_match = re.search(rb"UID (\d+)", uidresp[0])
+        if not uid_match:
+            continue
+        uid = uid_match.group(1).decode()
+        key = f"{prefix}{uid}"
+        internaldate_match = re.search(rb'INTERNALDATE "([^"]+)"', uidresp[0])
+        internaldate = parse_internaldate(internaldate_match.group(1)) if internaldate_match else None
+        if not uidvalidity_changed and key in seen_uid:
+            continue
+        if uidvalidity_changed and internaldate is not None and last_run is not None and internaldate <= last_run:
+            seen_uid.add(key)
             continue
         typ, d = m.fetch(mid, "(BODY.PEEK[])")
         msg = email.message_from_bytes(d[0][1], policy=policy.default)
         subj = str(msg.get("Subject", ""))
         sender = str(msg.get("From", ""))
         if re.match(r"(mailer-daemon|postmaster|no-?reply)@", email.utils.parseaddr(sender)[1], re.I):
-            seen_uid.add(uid); continue  # aviso automatico (devolucao/atraso): nao e demanda
+            seen_uid.add(key); continue  # aviso automatico (devolucao/atraso): nao e demanda
         body = ""
         html_body = ""
         for bp in msg.walk():
@@ -200,11 +256,18 @@ def main():
             known.add(h)
             state["hashes"].append(h)
             new_files.append(("tecnico/" if dest_dir == TECNICO else "") + os.path.basename(path))
-        seen_uid.add(uid)
+        seen_uid.add(key)
     m.logout()
-    state["uids"] = sorted(set(state.get("uids", [])) | seen_uid)
+    if uidvalidity_changed:
+        state["uids"] = sorted(seen_uid)
+    else:
+        state["uids"] = sorted({u for u in state.get("uids", []) if u.startswith(prefix)} | seen_uid)
+    state["uidvalidity"] = uidvalidity
+    state["last_run"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     json.dump(state, open(STATE, "w"))
     summary = f"mensagens_para_{TARGET}={len(ids)} pdf_novos={len(new_files)} ja_existentes={skipped}"
+    if uidvalidity_changed:
+        print(f"uidvalidity_change {uidvalidity} last_run {last_run.isoformat() if last_run else 'none'}")
     print(summary)
     for n in new_files:
         print("novo:", n)
