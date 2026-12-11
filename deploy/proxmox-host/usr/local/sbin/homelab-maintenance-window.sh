@@ -14,7 +14,7 @@
 # Uso: homelab-maintenance-window.sh [--dry-run]
 # Cron: 30 3 */5 * * root /usr/local/sbin/homelab-maintenance-window.sh
 set -u
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C
 
 DRY_RUN=0
@@ -34,6 +34,9 @@ flock -n 9 || { log "outra janela em execucao — saindo"; exit 0; }
 
 ct_running(){ [ "$(pct status "$1" 2>/dev/null | awk '{print $2}')" = "running" ]; }
 ct_unpriv(){ pct config "$1" 2>/dev/null | grep -q '^unprivileged: 1'; }
+# Bind-mounts (mpN com caminho do host) ausentes: o pre-start do PVE falha e o CT nao volta (incidente 2026-12-11).
+mps_faltando(){ pct config "$1" 2>/dev/null | sed -n 's/^mp[0-9]*: *\(\/[^,]*\),.*/\1/p' | while read -r p; do [ -e "$p" ] || echo "$p"; done; }
+
 
 thin_devs(){ # volumes local-lvm do CT -> /dev/pve/...
   pct config "$1" 2>/dev/null | grep -oE 'local-lvm:vm-[0-9]+-disk-[0-9]+' \
@@ -140,6 +143,12 @@ for ct in $(pct list 2>/dev/null | awk 'NR>1{print $1}' | sort -n); do
   ct_unpriv "$ct" || continue
   thin_devs "$ct" | grep -q . || [ -n "$(raw_path "$ct")" ] || continue
   ct_running "$ct" || { log "CT$ct unpriv parado — skip"; continue; }
+  falta=$(mps_faltando "$ct" | tr '\n' ' ')
+  if [ -n "$falta" ]; then
+    log "CT$ct: NAO desligado — bind-mount ausente no host: $falta(nao voltaria)"
+    telegram-notify "⚠️ [janela] CT$ct nao desligado para trim: bind-mount ausente no host: $falta" >/dev/null 2>&1
+    continue
+  fi
   log "CT$ct: shutdown para trim (timeout ${SHUTDOWN_TIMEOUT}s)…"
   act "pct shutdown $ct --timeout $SHUTDOWN_TIMEOUT >/dev/null 2>&1"
   if [ "$DRY_RUN" = 0 ]; then
@@ -151,7 +160,7 @@ for ct in $(pct list 2>/dev/null | awk 'NR>1{print $1}' | sort -n); do
   trim_thin_stopped "$ct"
   trim_raw_stopped "$ct"
   act "pct start $ct >/dev/null 2>&1"
-  [ "$DRY_RUN" = 0 ] && { sleep 5; ct_running "$ct" && log "CT$ct de volta running" || log "CT$ct ATENCAO: nao subiu"; }
+  [ "$DRY_RUN" = 0 ] && { sleep 5; ct_running "$ct" && log "CT$ct de volta running" || { log "CT$ct ATENCAO: nao subiu"; telegram-notify "🔴 [janela] CT$ct nao subiu apos o trim. Ver $LOG" >/dev/null 2>&1; }; }
 done
 
 # privileged com volume thin: live-trim so no /

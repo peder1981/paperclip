@@ -16,6 +16,7 @@ Entry points gerados por pacotes pip foram omitidos.
 | `usr/local/sbin/homelab-maintenance-window.sh` | janela de manutenção | 03:30 a cada 5 dias |
 | `usr/local/bin/monitor-proxmox.sh` | monitor com relatórios no Telegram e intervalo de 6h entre alertas repetidos | `*/5`, `*/30`, 08:00 |
 | `usr/local/bin/monitor-pool.sh`, `monitor-blu.sh`, `monitor-gescon.sh`, `monitor-justatistic-ledger.sh` | monitores específicos | ver `crontab-root.txt` |
+| `usr/local/sbin/homelab-sentinela.sh` | autocorreção: hosts, pve-cluster, containers `onboot`, serviços críticos (HTTP/HTTPS), disco, temperatura, montagens USB | a cada 2 min (`homelab-sentinela.timer`, fora deste diretório) |
 | `etc/logrotate.d/homelab-custom` | rotação dos logs personalizados | diária |
 
 A verificação semanal do PBS (`verify-local-ct`, sábado 05:30) fica na configuração do

@@ -10,7 +10,7 @@
 # Uso: ct-thin-trim.sh [--dry-run] [--ct <id>] [--all-unpriv]
 # Cron sugerido: 15 4 * * * root /usr/local/sbin/ct-thin-trim.sh
 set -u
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C
 
 POOL_LV_PREFIX="/dev/pve/vm-"
@@ -94,10 +94,19 @@ trim_one_stopped() {
   return $rc
 }
 
+# Bind-mounts (mpN com caminho do host) ausentes: o pre-start do PVE falha e o CT nao volta (incidente 2026-12-11).
+mps_faltando(){ pct config "$1" 2>/dev/null | sed -n 's/^mp[0-9]*: *\(\/[^,]*\),.*/\1/p' | while read -r p; do [ -e "$p" ] || echo "$p"; done; }
+
 reclaim_ct() {
   local ct="$1" was=0
   ensure_discard "$ct"
   ct_running "$ct" && was=1
+  falta=$(mps_faltando "$ct" | tr '\n' ' ')
+  if [ "$was" = 1 ] && [ -n "$falta" ]; then
+    log "CT$ct: NAO desligado — bind-mount ausente no host: $falta(nao voltaria)"
+    telegram-notify "⚠️ [thin-trim] CT$ct nao desligado: bind-mount ausente no host: $falta" >/dev/null 2>&1
+    return 1
+  fi
   if [ "$was" = 1 ]; then
     log "CT$ct: desligando (timeout ${SHUTDOWN_TIMEOUT}s)…"
     run "pct shutdown $ct --timeout $SHUTDOWN_TIMEOUT >/dev/null 2>&1"
@@ -111,7 +120,7 @@ reclaim_ct() {
   if [ "$was" = 1 ]; then
     run "pct start $ct >/dev/null 2>&1"
     sleep 3
-    ct_running "$ct" && log "CT$ct: de volta running" || log "CT$ct: ATENCAO nao subiu"
+    ct_running "$ct" && log "CT$ct: de volta running" || { log "CT$ct: ATENCAO nao subiu"; telegram-notify "🔴 [thin-trim] CT$ct nao subiu apos o trim" >/dev/null 2>&1; }
   fi
 }
 
